@@ -1,0 +1,139 @@
+---
+title: "Manage institutions, sedes, and grading configuration"
+description: "Learn how to register a Colombian school institution, add branch campuses (sedes), update institution details, and configure grading scales."
+---
+
+The Barranquilla Academic Backend models a school as an **institution** with one or more **sedes** (branch campuses). Every sede operates under a specific workday (jornada) and hosts its own grades, subjects, and teachers. All institution-management endpoints require a valid Bearer token issued at `POST /auth/login`.
+
+<Steps>
+  <Step title="Register an institution with its initial sedes">
+    Create the institution record together with its evaluation system and any additional sedes in a single atomic transaction. The principal sede is auto-created from the top-level institution fields; include extra sedes in the `sede` array.
+
+    ```bash
+    curl -X POST https://api.example.com/institutions \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "municipality": 1,
+        "name": "Colegio Simón Bolívar",
+        "slogan": "Formando ciudadanos del mundo",
+        "address": "Calle 72 # 45-10",
+        "email": "rector@simonbolivar.edu.co",
+        "phone": "3001234567",
+        "principalName": "Carlos Mendez",
+        "coordinadorName": "Ana Torres",
+        "mainColor": "#003087",
+        "secondaryColor": "#FFD700",
+        "workday": 1,
+        "codDane": "108001000001",
+        "nit": "900123456",
+        "signaturePrincipal": "https://storage.example.com/firmas/rector.png",
+        "sistema_evaluacion": {
+          "politica_promocion": 3.0,
+          "escala_desempeno": [
+            { "escala": "Bajo",    "desde": 0.0, "hasta": 2.9 },
+            { "escala": "Básico",  "desde": 3.0, "hasta": 3.9 },
+            { "escala": "Alto",    "desde": 4.0, "hasta": 4.5 },
+            { "escala": "Superior","desde": 4.6, "hasta": 5.0 }
+          ]
+        },
+        "sede": [
+          {
+            "name_sede": "Sede Norte",
+            "adress": "Carrera 50 # 12-34",
+            "phone": "3007654321",
+            "jornada": 2
+          }
+        ]
+      }'
+    ```
+
+    A successful response returns `"code": "OK"`. The backend inserts the institution, writes an institution history record, persists every `escala_desempeno` entry, and creates a sede row for each valid item in the `sede` array plus the principal sede automatically.
+  </Step>
+
+  <Step title="Add more sedes to an existing institution">
+    Use `POST /sede` to register additional branch campuses at any time after the institution is created.
+
+    ```bash
+    curl -X POST https://api.example.com/sede \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "name_sede": "Sede Sur",
+        "adress": "Avenida El Dorado # 68-20",
+        "phone": "3009876543",
+        "jornada": 1,
+        "fk_institucion": 5,
+        "sede_tip": "Secundaria"
+      }'
+    ```
+  </Step>
+
+  <Step title="Update institution details">
+    `PATCH /institution/:id` accepts any subset of the institution fields. Only the fields you include are modified.
+
+    ```bash
+    curl -X PATCH https://api.example.com/institution/5 \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "phone": "3001112222",
+        "coordinadorName": "María López"
+      }'
+    ```
+
+    The `:id` path parameter is the numeric `id_institucion` returned when the institution was created.
+  </Step>
+
+  <Step title="Update a sede">
+    `PATCH /institution/:institutionId/sede/:sedeId` updates a single sede. Both IDs are required.
+
+    ```bash
+    curl -X PATCH https://api.example.com/institution/5/sede/12 \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "nombre_sede": "Sede Norte Ampliada",
+        "direccion": "Carrera 50 # 15-00"
+      }'
+    ```
+  </Step>
+</Steps>
+
+## Retrieve institution data
+
+<CardGroup cols={2}>
+  <Card title="All institutions (admin)" icon="building-columns">
+    `GET /institution` returns the full list of institutions. Reserved for global administrators.
+
+    ```bash
+    curl -X GET https://api.example.com/institution \
+      -H "token: Bearer <token>"
+    ```
+  </Card>
+  <Card title="Specific institution" icon="magnifying-glass">
+    `POST /institution/data` returns the details of one institution.
+
+    ```bash
+    curl -X POST https://api.example.com/institution/data \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{ "fk_institucion": 5 }'
+    ```
+  </Card>
+</CardGroup>
+
+## Institution grading scale
+
+After creating the institution you can query its grading scale at any time with `POST /institutions/:institutionId/scales`. The scale defines the performance bands (Bajo, Básico, Alto, Superior) configured during registration.
+
+```bash
+curl -X POST https://api.example.com/institutions/5/scales \
+  -H "token: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{}'
+```
+
+<Note>
+  The `escala_desempeno` array sent during registration must be non-empty, and each entry must include `escala` (string), `desde` (number), and `hasta` (number). The transaction rolls back if any entry is malformed.
+</Note>

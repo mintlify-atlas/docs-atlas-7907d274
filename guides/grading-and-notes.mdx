@@ -1,0 +1,173 @@
+---
+title: "Record student grades and generate report cards (boletines)"
+description: "Configure note types with percentage weights, record student grades, update scores, and generate report cards for regular and transition-grade groups."
+---
+
+The grading system in the Barranquilla Academic Backend organises scores as **notes** — named evaluation components (e.g., "Parcial 1", "Taller", "Proyecto") each carrying a percentage weight. All percentage weights for a given subject, grade, period, and teacher must sum to 100. Once note types are configured, teachers assign individual scores to students for each note. All endpoints require a Bearer token.
+
+<Steps>
+  <Step title="Create note types for a subject">
+    `POST /notes` defines evaluation components for a specific subject, grade, period, and teacher. The `porcentaje` values across all notes for the same subject-grade-period-teacher combination must total 100.
+
+    ```bash
+    curl -X POST https://api.example.com/notes \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "nombre_nota": "Parcial 1",
+        "porcentaje": 30,
+        "fk_asignatura": 4,
+        "fk_grado": 8,
+        "fk_periodo": 2,
+        "fk_docente": 12,
+        "fk_sede": 3
+      }'
+    ```
+
+    <Tip>
+      Use `POST /createourupdatenote` instead when you want to add a note and automatically rebalance the percentages of all existing notes for the same subject, grade, period, and teacher. This avoids manual percentage arithmetic.
+
+      ```bash
+      curl -X POST https://api.example.com/createourupdatenote \
+        -H "token: Bearer <token>" \
+        -H "Content-Type: application/json" \
+        -d '{
+          "nombre_nota": "Proyecto Final",
+          "porcentaje": 20,
+          "fk_asignatura": 4,
+          "fk_grado": 8,
+          "fk_periodo": 2,
+          "fk_docente": 12,
+          "fk_sede": 3
+        }'
+      ```
+    </Tip>
+  </Step>
+
+  <Step title="Assign grades to students">
+    `POST /assignment/notes` records the score a student earned on a specific note.
+
+    ```bash
+    curl -X POST https://api.example.com/assignment/notes \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "fk_nota": 17,
+        "fk_estudiante": 55,
+        "valor": 4.2,
+        "fk_periodo": 2,
+        "fk_sede": 3
+      }'
+    ```
+
+    The `valor` field accepts a decimal score. The backend stores it against the note's percentage weight to calculate the weighted contribution to the final period grade.
+  </Step>
+
+  <Step title="Update a student's grade">
+    `PATCH /assignment_note` updates an already-assigned score. Provide the assignment record's identifier along with the new value.
+
+    ```bash
+    curl -X PATCH https://api.example.com/assignment_note \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "fk_assignment_note": 301,
+        "valor": 4.5
+      }'
+    ```
+  </Step>
+
+  <Step title="Generate a student report card (boletín)">
+    `POST /students/boletin` returns all grades across all subjects for a student in a specific period, formatted for report card generation.
+
+    ```bash
+    curl -X POST https://api.example.com/students/boletin \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "fk_estudiante": 55,
+        "fk_periodo": 2,
+        "fk_sede": 3,
+        "fk_grado": 8
+      }'
+    ```
+  </Step>
+</Steps>
+
+## Note structure and percentage rules
+
+Each note belongs to a **subject + grade + period + teacher** combination. Within that combination:
+
+- Every note has a `porcentaje` (integer, 1–100).
+- The sum of all `porcentaje` values must equal **100** before a period's report card can reflect complete scores.
+- Updating a note's percentage does not automatically rebalance other notes — use `POST /createourupdatenote` for atomic rebalancing.
+
+To inspect existing notes for a combination, use `POST /notes/data`:
+
+```bash
+curl -X POST https://api.example.com/notes/data \
+  -H "token: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "fk_asignatura": 4,
+    "fk_grado": 8,
+    "fk_periodo": 2,
+    "fk_docente": 12
+  }'
+```
+
+## Transition notes (pre-school grades)
+
+Pre-school and transition grades (transición) use a different note structure built around **purposes** (propósitos) and **DBA** indicators rather than percentage-weighted scores.
+
+<CardGroup cols={2}>
+  <Card title="Register a transition note" icon="pen">
+    `POST /transition/note` creates a note entry in the transition note system.
+
+    ```bash
+    curl -X POST https://api.example.com/transition/note \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "fk_purpose": 3,
+        "fk_sede": 3,
+        "fk_periodo": 1,
+        "fk_docente": 12
+      }'
+    ```
+  </Card>
+  <Card title="Assign transition note to student" icon="user-graduate">
+    `POST /notes/transition/student` records a transition-grade score for a specific student.
+
+    ```bash
+    curl -X POST https://api.example.com/notes/transition/student \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "fk_tran_note": 8,
+        "fk_estudiante": 55,
+        "valor": "Avanzado"
+      }'
+    ```
+  </Card>
+</CardGroup>
+
+## Teacher report card
+
+`POST /docente/boletin` returns a teacher-focused view of student grades for a given subject, period, and grade — useful for the transition-grade boletin workflow.
+
+```bash
+curl -X POST https://api.example.com/docente/boletin \
+  -H "token: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "fk_docente": 12,
+    "fk_periodo": 2,
+    "fk_sede": 3,
+    "fk_grado": 8
+  }'
+```
+
+<Info>
+  For pre-school groups using the transition flow, use `POST /docente/boletin` instead of `POST /students/boletin`. The two endpoints serve different grading models.
+</Info>

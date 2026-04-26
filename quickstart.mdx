@@ -1,81 +1,115 @@
 ---
-title: "Quickstart"
-description: "Start building awesome documentation in minutes"
-icon: 'rocket'
+title: "Quickstart: make your first Academic Backend API call"
+description: "Install dependencies, start the server, log in to receive your JWT access token, and make your first authenticated request to the Academic Backend."
 ---
 
-## Get started in three steps
-
-Get your documentation site running locally and make your first customization.
-
-### Step 1: Set up your local environment
-
-<AccordionGroup>
-  <Accordion icon="copy" title="Clone your docs locally">
-    During the onboarding process, you created a GitHub repository with your docs content if you didn't already have one. You can find a link to this repository in your [dashboard](https://dashboard.mintlify.com).
-    
-    To clone the repository locally so that you can make and preview changes to your docs, follow the [Cloning a repository](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository) guide in the GitHub docs.
-  </Accordion>
-  <Accordion icon="rectangle-terminal" title="Start the preview server">
-    1. Install the Mintlify CLI: `npm i -g mint`
-    2. Navigate to your docs directory and run: `mint dev`
-    3. Open `http://localhost:3000` to see your docs live!
-    
-    <Tip>Your preview updates automatically as you edit files.</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 2: Deploy your changes
-
-<AccordionGroup>
-  <Accordion icon="github" title="Install our GitHub app">
-    Install the Mintlify GitHub app from your [dashboard](https://dashboard.mintlify.com/settings/organization/github-app).
-    
-    Our GitHub app automatically deploys your changes to your docs site, so you don't need to manage deployments yourself.
-</Accordion>
-<Accordion icon="palette" title="Update your site name and colors">
-    For a first change, let's update the name and colors of your docs site.
-
-    1. Open `docs.json` in your editor.
-    2. Change the `"name"` field to your project name.
-    3. Update the `"colors"` to match your brand.
-    4. Save and see your changes instantly at `http://localhost:3000`.
-
-    <Tip>Try changing the primary color to see an immediate difference!</Tip>
-  </Accordion>
-</AccordionGroup>
-
-### Step 3: Go live
-
-<Accordion icon="rocket" title="Publish your docs">
-  1. Commit and push your changes.
-  2. Your docs will update and be live in moments!
-</Accordion>
-
-## Next steps
-
-Now that you have your docs running, explore these key features:
-
-<CardGroup cols={2}>
-
-<Card title="Write Content" icon="pen-to-square" href="/essentials/markdown">
-  Learn MDX syntax and start writing your documentation.
-</Card>
-
-<Card title="Customize style" icon="palette" href="/essentials/settings">
-  Make your docs match your brand perfectly.
-</Card>
-
-<Card title="Add code examples" icon="square-code" href="/essentials/code">
-  Include syntax-highlighted code blocks.
-</Card>
-
-<Card title="API documentation" icon="code" href="/api-reference/introduction">
-  Auto-generate API docs from OpenAPI specs.
-</Card>
-
-</CardGroup>
+This guide walks you from a fresh clone to a working authenticated API call. You'll start the server, exchange credentials for a JWT, and use that token to call a protected endpoint. The whole process takes less than five minutes.
 
 <Note>
-  **Need help?** See our [full documentation](https://mintlify.com/docs) or join our [community](https://mintlify.com/community).
+  Before you begin, make sure you have a `.env` file at the project root with your database credentials and JWT secrets. See [Introduction](/introduction) for the full list of required variables.
 </Note>
+
+<Steps>
+  <Step title="Install dependencies and start the server">
+    Install packages and start the server with nodemon for automatic restarts on file changes:
+
+    ```bash
+    npm install
+    npm run dev
+    ```
+
+    A successful start prints:
+
+    ```
+    🚀 Servidor escuchando en el puerto 9000
+    ```
+
+    The server listens on port `9000` by default. Set `PORT` in your `.env` to use a different port.
+  </Step>
+
+  <Step title="Log in and get your tokens">
+    Send your credentials to `POST /auth/login`. The request body requires two fields: `email` (the username) and `infokey` (the password).
+
+    ```bash
+    curl -X POST http://localhost:9000/auth/login \
+      -H "Content-Type: application/json" \
+      -d '{"email": "admin@colegio.edu.co", "infokey": "tucontraseña"}'
+    ```
+
+    A successful response returns HTTP 200 with your tokens and user context:
+
+    ```json
+    {
+      "status": 200,
+      "code": "OK",
+      "message": "Usuario encontrado",
+      "data": {
+        "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+        "refreshToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+        "id": 1,
+        "name": "Ana María Gómez Rodríguez",
+        "email": "admin@colegio.edu.co",
+        "rol": 2,
+        "name_rol": "Coordinador",
+        "name_sede": "Sede Principal",
+        "id_institucion": 10,
+        "id_sede": 3,
+        "nombre_institucion": "Institución Educativa San José",
+        "color_principal": "#003087",
+        "color_secundario": "#FFD700",
+        "link_logo": "https://storage.example.com/logos/sanjose.png",
+        "id_docente": null,
+        "id_estudiante": null,
+        "id_persona": 42,
+        "numero_identificacion": "1234567890",
+        "director": null,
+        "grado_acargo": null
+      }
+    }
+    ```
+
+    If the credentials are wrong, the response code is `USER001`:
+
+    ```json
+    {
+      "status": 200,
+      "code": "USER001",
+      "message": "Usuario o contraseña incorrectos"
+    }
+    ```
+
+    Copy the `accessToken` value — you'll use it in the next step.
+  </Step>
+
+  <Step title="Call a protected endpoint">
+    Pass the access token in the `token` header as a `Bearer` value. The following example fetches all available roles:
+
+    ```bash
+    curl http://localhost:9000/roles \
+      -H "token: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+    ```
+
+    A successful response returns the list of roles defined in the database:
+
+    ```json
+    {
+      "status": 200,
+      "code": "OK",
+      "message": "registro exitoso",
+      "data": [...]
+    }
+    ```
+
+    If the token is missing or malformed you'll receive a `401` with a `UN001`, `UN002`, or `UN003` code. See [Authentication](/authentication) for details on all token error codes.
+  </Step>
+
+  <Step title="Next steps">
+    Now that you have a working token, explore the rest of the API:
+
+    - [Authentication](/authentication) — token expiry, the `token` header, and error codes
+    - Register an institution: `POST /institutions`
+    - Enroll a student: `POST /students`
+    - Upload students in bulk: `POST /upload/students/file` (Excel file, up to 20 MB)
+    - Pull a student's report card: `POST /students/boletin`
+  </Step>
+</Steps>

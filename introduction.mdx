@@ -1,0 +1,79 @@
+---
+title: "Barranquilla Academic Backend: School Management API"
+description: "A Node.js/Express REST API for managing Colombian schools — institutions, teachers, students, grades, attendance, and report cards in one backend."
+---
+
+The Barranquilla Academic Backend is a REST API built for Colombian educational institutions. It handles everything a school system needs: registering institutions, campuses, teachers, and students; assigning subjects and grades; recording attendance and notes; and generating report cards. Whether you're building a web portal for coordinators or a mobile app for teachers, this API is the backend you connect to.
+
+## Key features
+
+<CardGroup cols={2}>
+  <Card title="Authentication" icon="lock" href="/authentication">
+    JWT-based login with access and refresh tokens. Every protected route validates the token from the `token` header.
+  </Card>
+  <Card title="Quickstart" icon="bolt" href="/quickstart">
+    Start the server, get a token, and call your first protected endpoint in under five minutes.
+  </Card>
+  <Card title="Institution management" icon="building-columns" href="/api/institutions">
+    Register and update institutions and campuses (sedes), manage branding assets like logos and color schemes.
+  </Card>
+  <Card title="Student and teacher records" icon="users" href="/api/students">
+    Enroll students individually or in bulk via Excel upload. Register teachers with their assigned subjects and grades.
+  </Card>
+  <Card title="Grades and attendance" icon="clipboard-list" href="/api/notes-grading">
+    Record notes per subject, period, and student. Track daily and per-subject attendance.
+  </Card>
+  <Card title="Report cards" icon="file-lines" href="/api/report-cards">
+    Pull student report card data (boletín) by period, including transition-grade note formats.
+  </Card>
+</CardGroup>
+
+## Tech stack
+
+| Layer | Technology |
+|---|---|
+| Runtime | Node.js |
+| Framework | Express 5 |
+| Database | PostgreSQL via `pg` connection pool |
+| Authentication | JSON Web Tokens (`jsonwebtoken`) |
+| Password hashing | `bcrypt` |
+| Bulk uploads | `xlsx` for Excel file parsing |
+| File uploads | `express-fileupload` (up to 20 MB per file) |
+| Cross-origin | `cors` (open by default) |
+
+## Project structure
+
+```
+barranquilla-public/
+├── index.js                        # Entry point — Express app, CORS, file upload, port 9000
+└── backend/
+    ├── route/
+    │   └── route.js                # All route definitions and middleware wiring
+    ├── controller/                 # One subdirectory per resource (login, students, teachers, …)
+    ├── services/                   # Business logic and database queries
+    ├── middlewares/
+    │   └── Middleware1.js          # JWT verification middleware
+    └── classes/
+        └── token1.js               # Token generation and verification helpers
+```
+
+Each resource follows a three-layer pattern: the **controller** handles the HTTP request/response, the **service** runs the database query, and the **route** wires the two together with optional middleware.
+
+<Note>
+  The server listens on port **9000** by default (`process.env.PORT || 9000`). Before starting, create a `.env` file at the project root with the following variables:
+
+  ```bash
+  DB_HOST=
+  DB_USER=
+  DB_PASSWORD=
+  DB_PORT=
+  DB_NAME=
+  JWT_SECRET=
+  JWT_REFRESH_SECRET=
+  JWT_EXPIRES=2h
+  JWT_REFRESH_EXPIRES=7d
+  PORT=9000
+  ```
+
+  `JWT_EXPIRES` and `JWT_REFRESH_EXPIRES` are optional — the defaults are `2h` and `7d` respectively.
+</Note>

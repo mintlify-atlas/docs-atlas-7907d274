@@ -1,0 +1,140 @@
+{
+  "projectType": "api-service",
+  "projectName": "Barranquilla Academic Backend",
+  "projectDescription": "A RESTful API service for managing academic institutions, including student and teacher registration, grading, attendance, report cards, and guardian interactions.",
+  "theme": "luma",
+  "primaryColor": "#2563EB",
+  "lightColor": "#EFF6FF",
+  "darkColor": "#1E3A8A",
+  "navigation": {
+    "tabs": [
+      {
+        "tab": "Documentation",
+        "groups": [
+          {
+            "group": "Get Started",
+            "pages": [
+              "introduction",
+              "quickstart",
+              "authentication"
+            ]
+          },
+          {
+            "group": "Core Concepts",
+            "pages": [
+              "concepts/institutions-and-sedes",
+              "concepts/roles-and-users",
+              "concepts/academic-structure"
+            ]
+          },
+          {
+            "group": "Guides",
+            "pages": [
+              "guides/managing-institutions",
+              "guides/managing-teachers",
+              "guides/managing-students",
+              "guides/grading-and-notes",
+              "guides/attendance",
+              "guides/file-uploads"
+            ]
+          }
+        ]
+      },
+      {
+        "tab": "API Reference",
+        "groups": [
+          {
+            "group": "Authentication & Users",
+            "pages": [
+              "api/auth",
+              "api/users",
+              "api/roles-menus"
+            ]
+          },
+          {
+            "group": "Institutions & Sedes",
+            "pages": [
+              "api/institutions",
+              "api/sedes",
+              "api/reference-data"
+            ]
+          },
+          {
+            "group": "Teachers & Students",
+            "pages": [
+              "api/teachers",
+              "api/students",
+              "api/guardians"
+            ]
+          },
+          {
+            "group": "Academics",
+            "pages": [
+              "api/subjects-grades",
+              "api/notes-grading",
+              "api/transition-notes",
+              "api/attendance",
+              "api/report-cards"
+            ]
+          },
+          {
+            "group": "Files & Observations",
+            "pages": [
+              "api/file-uploads",
+              "api/observations",
+              "api/reservations"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "JWT-based authentication with access and refresh tokens",
+    "Multi-institution and multi-sede (campus) support",
+    "Student and teacher registration with grade and subject assignment",
+    "Academic grading system with period-based notes and transition grades",
+    "Attendance tracking per student, subject, and sede",
+    "Report card (boletin) generation for students and teachers",
+    "Bulk student registration via Excel file upload",
+    "File and image uploads with base64 signature support",
+    "Guardian (acudiente) management and slot reservation",
+    "Student behavior observation and logro (achievement) tracking",
+    "Encrypted database connection and data encryption support",
+    "Role-based menu access control"
+  ],
+  "publicApiSurface": [
+    "POST /auth/login",
+    "POST /users",
+    "GET /roles",
+    "POST /menus/:roleId",
+    "POST /institutions",
+    "GET /institution",
+    "POST /institution/data",
+    "PATCH /institution/:id",
+    "POST /sede",
+    "POST /sedes/:id/subjects",
+    "POST /teachers",
+    "POST /teacher/data",
+    "PATCH /teacher/:teacherId/person/:personId",
+    "POST /students",
+    "POST /student/data",
+    "PATCH /student/:studentId/person/:personId",
+    "POST /upload/students/file",
+    "POST /notes",
+    "POST /notes/data",
+    "POST /assignment/notes",
+    "PATCH /assignment_note",
+    "POST /students/boletin",
+    "POST /docente/boletin",
+    "POST /assistance/student",
+    "POST /transition/note",
+    "POST /notes/transition/student",
+    "POST /guardian",
+    "POST /slots",
+    "POST /upload/:folder",
+    "POST /uploadfirma/:folder",
+    "POST /observation/add",
+    "POST /logro_institution"
+  ]
+}

@@ -1,0 +1,170 @@
+---
+title: "Authenticate with the Barranquilla Academic Backend"
+description: "Learn how to obtain JWT access and refresh tokens, pass them correctly in the token header, and handle token expiry and authentication error codes."
+---
+
+The Academic Backend uses JSON Web Tokens (JWT) to protect its routes. You log in once to exchange credentials for a short-lived access token and a long-lived refresh token. Every subsequent request to a protected route must include the access token in a custom `token` request header.
+
+## Obtain tokens
+
+Send a `POST` request to `/auth/login` with the user's `email` and `infokey` in the JSON body.
+
+### Request
+
+<ParamField body="email" type="string" required>
+  The user's username, typically their email address. Corresponds to the `usuario` column in the `user` table.
+</ParamField>
+
+<ParamField body="infokey" type="string" required>
+  The user's password. Stored as a hashed value in the database.
+</ParamField>
+
+```bash
+curl -X POST http://localhost:9000/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email": "docente@colegio.edu.co", "infokey": "micontraseña"}'
+```
+
+### Response
+
+<ResponseField name="accessToken" type="string">
+  A signed HS256 JWT. Valid for `2h` by default (controlled by `JWT_EXPIRES`). Include this in every protected request.
+</ResponseField>
+
+<ResponseField name="refreshToken" type="string">
+  A signed HS256 JWT. Valid for `7d` by default (controlled by `JWT_REFRESH_EXPIRES`). Use this to obtain a new access token when the current one expires.
+</ResponseField>
+
+<ResponseField name="id" type="number">
+  The internal user ID (`id_usuario`).
+</ResponseField>
+
+<ResponseField name="name" type="string">
+  Full name of the authenticated user, concatenated from up to four name fields.
+</ResponseField>
+
+<ResponseField name="email" type="string">
+  The user's email address (`correo`).
+</ResponseField>
+
+<ResponseField name="rol" type="number">
+  Numeric role ID (`id_rol`).
+</ResponseField>
+
+<ResponseField name="name_rol" type="string">
+  Human-readable role name (e.g., `"Coordinador"`, `"Docente"`, `"Estudiante"`).
+</ResponseField>
+
+<ResponseField name="name_sede" type="string">
+  Name of the campus (sede) the user belongs to.
+</ResponseField>
+
+<ResponseField name="id_institucion" type="number">
+  ID of the institution, resolved from either the person record or the campus record.
+</ResponseField>
+
+<ResponseField name="id_sede" type="number">
+  ID of the campus (`fk_sede`).
+</ResponseField>
+
+<ResponseField name="nombre_institucion" type="string">
+  Institution display name.
+</ResponseField>
+
+<ResponseField name="color_principal" type="string">
+  Primary brand color for the institution (hex string).
+</ResponseField>
+
+<ResponseField name="color_secundario" type="string">
+  Secondary brand color for the institution (hex string).
+</ResponseField>
+
+<ResponseField name="link_logo" type="string">
+  URL of the institution's logo image.
+</ResponseField>
+
+<ResponseField name="id_docente" type="number | null">
+  Teacher record ID. `null` if the user is not a teacher.
+</ResponseField>
+
+<ResponseField name="id_estudiante" type="number | null">
+  Student record ID. `null` if the user is not a student.
+</ResponseField>
+
+<ResponseField name="id_persona" type="number">
+  Person record ID, shared across roles.
+</ResponseField>
+
+<ResponseField name="numero_identificacion" type="string">
+  National identification number of the person.
+</ResponseField>
+
+<ResponseField name="director" type="number | null">
+  Teacher ID if this teacher is a homeroom director. `null` otherwise.
+</ResponseField>
+
+<ResponseField name="grado_acargo" type="number | null">
+  Grade ID that this teacher directs. `null` if not a homeroom director.
+</ResponseField>
+
+## Pass the token on requests
+
+<Warning>
+  The middleware reads the token from the **`token`** header, not `Authorization`. You must send the value as `Bearer <token>`.
+</Warning>
+
+Every protected route is guarded by `Middleware.verifyToken`, which checks `req.headers.token` first, then falls back to `req.headers.authorization`. Either header must follow the `Bearer <token>` format:
+
+```bash
+curl http://localhost:9000/roles \
+  -H "token: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+```
+
+## Token expiry
+
+| Token | Default expiry | Environment variable |
+|---|---|---|
+| Access token | `2h` | `JWT_EXPIRES` |
+| Refresh token | `7d` | `JWT_REFRESH_EXPIRES` |
+
+These values are set in `backend/classes/token1.js` using `process.env.JWT_EXPIRES || "2h"` and `process.env.JWT_REFRESH_EXPIRES || "7d"`. Override them in your `.env` file using any value that `jsonwebtoken` accepts (e.g., `"15m"`, `"1d"`, `"3600"`).
+
+## Error codes
+
+All authentication errors return HTTP `401`.
+
+| Code | Trigger | Message |
+|---|---|---|
+| `UN001` | `token` header is missing or does not start with `Bearer ` | `"Token no proporcionado"` |
+| `UN002` | Access token has expired | `"Token expirado"` |
+| `UN003` | Token signature is invalid or malformed | `"Token inválido"` |
+| `USER001` | Username or password is incorrect (returned from `/auth/login`, HTTP 200) | `"Usuario o contraseña incorrectos"` |
+
+```json
+{
+  "code": "UN001",
+  "message": "Token no proporcionado"
+}
+```
+
+<Tip>
+  Store the `accessToken` in memory (e.g., a module-level variable or React state) rather than in `localStorage` or cookies to reduce XSS exposure. Store the `refreshToken` in an `httpOnly` cookie if your client is a browser.
+</Tip>
+
+## Public routes
+
+Some routes do not require a token. You can call these without any `token` header:
+
+| Method | Path | Description |
+|---|---|---|
+| `POST` | `/auth/login` | Obtain tokens |
+| `GET` | `/identification-types` | List identification types |
+| `GET` | `/process-types` | List process types |
+| `GET` | `/workdays` | List available workdays |
+| `GET` | `/departaments` | List departments |
+| `GET` | `/scholarships/status` | List scholarship statuses |
+| `GET` | `/periods` | List active academic periods |
+| `POST` | `/municipalities/:departmentId` | List municipalities for a department |
+| `POST` | `/grade/:sedeId` | List grades for a campus |
+| `POST` | `/recoverypassword` | Look up password recovery data |
+| `POST` | `/uploadfirma/:folder` | Upload a base64 signature or photo |

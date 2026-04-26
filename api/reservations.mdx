@@ -1,0 +1,645 @@
+---
+title: "Slot reservations and guardian sign-in API endpoints"
+description: "Register guardian (acudiente) sign-in slots, query available reservation types, and retrieve student and sede data for enrollment confirmation meetings."
+---
+
+The reservation system allows guardians (acudientes) to claim time slots for meetings with teachers or to confirm student enrollment at a sede. The workflow typically starts with a public slot registration step — where no token is needed — followed by authenticated data lookups that let the frontend build reservation forms with pre-populated student, sede, and guardian information. Internal slots follow a parallel flow restricted to authenticated staff.
+
+<Info>
+  The slot registration endpoints (`POST /slots` and `POST /slots-internal`) are distinct: `/slots` is the public guardian-facing entry point, while `/slots-internal` is for staff-initiated registrations behind the token middleware.
+</Info>
+
+---
+
+## Workflow overview
+
+<Steps>
+  <Step title="Fetch reservation types">
+    Call `POST /values/reservations` to get the list of available reservation categories (e.g., enrollment confirmation, parent meeting).
+  </Step>
+  <Step title="Identify the student">
+    Call `POST /values/student/guardian` with the student's identification number to verify identity and retrieve linked guardian and sede data.
+  </Step>
+  <Step title="Register the slot">
+    Submit the guardian's chosen time slot via `POST /slots`. No token is required, making this step accessible from public kiosks or guardian portals.
+  </Step>
+  <Step title="View or process reservations">
+    Authenticated staff can query reservation data via `POST /slots-values` and manage internal slots via `POST /slots-internal`.
+  </Step>
+</Steps>
+
+---
+
+## POST /slots
+
+Registers a time slot for a guardian's signature or meeting confirmation. This is the public-facing entry point for the reservation workflow and does not require authentication.
+
+<Info>No authentication header is required for this endpoint.</Info>
+
+### Request body
+
+<ParamField body="fk_estudiante" type="number">
+  The student ID the slot is being reserved for.
+</ParamField>
+
+<ParamField body="fk_acudiente" type="number">
+  The guardian (acudiente) ID claiming the slot.
+</ParamField>
+
+<ParamField body="fk_tipo_reserva" type="number">
+  The reservation type ID. Obtain available values from `POST /values/reservations`.
+</ParamField>
+
+<ParamField body="fecha_hora" type="string">
+  The requested date and time for the slot in ISO 8601 format (e.g., `"2024-08-15T09:00:00"`).
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success. `ERROR` if the slot could not be registered (e.g., conflict or missing fields).
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  `"Cupo registrado correctamente"` on success. A descriptive error message otherwise.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  Empty object `{}` on both success and failure for this endpoint.
+</ResponseField>
+
+### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/slots \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "fk_estudiante": 12,
+    "fk_acudiente": 34,
+    "fk_tipo_reserva": 1,
+    "fecha_hora": "2024-08-15T09:00:00"
+  }'
+```
+
+```javascript JavaScript
+const response = await fetch('https://api.example.com/slots', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    fk_estudiante: 12,
+    fk_acudiente: 34,
+    fk_tipo_reserva: 1,
+    fecha_hora: '2024-08-15T09:00:00'
+  })
+});
+const data = await response.json();
+```
+
+</CodeGroup>
+
+**Success response**
+
+```json 200
+{
+  "status": 200,
+  "code": "OK",
+  "message": "Cupo registrado correctamente",
+  "data": {}
+}
+```
+
+**Error — slot conflict or invalid data**
+
+```json 200
+{
+  "status": 200,
+  "code": "ERROR",
+  "message": "El cupo seleccionado ya no está disponible",
+  "data": {}
+}
+```
+
+---
+
+## POST /values/reservations
+
+Returns the catalog of available reservation types (e.g., enrollment confirmation, subject advisory, report card pick-up). Use these values to populate selection lists in guardian-facing forms.
+
+<Info>No authentication header is required for this endpoint.</Info>
+
+### Request body
+
+The body is forwarded directly to the service layer. Send an empty object `{}` to retrieve all types, or include filter fields supported by your installation.
+
+<ParamField body="fk_institucion" type="number">
+  Optional institution filter. If provided, only reservation types configured for that institution are returned.
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  `"Instituciones retornadas correctamente"` on success.
+</ResponseField>
+
+<ResponseField name="data" type="array">
+  Array of reservation type records.
+  <Expandable title="item properties">
+    <ResponseField name="id_tipo_reserva" type="number">
+      Unique identifier for the reservation type.
+    </ResponseField>
+    <ResponseField name="nombre" type="string">
+      Human-readable name of the reservation type (e.g., `"Confirmación de matrícula"`).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/values/reservations \
+  --header 'Content-Type: application/json' \
+  --data '{}'
+```
+
+```javascript JavaScript
+const response = await fetch('https://api.example.com/values/reservations', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({})
+});
+const data = await response.json();
+```
+
+</CodeGroup>
+
+**Success response**
+
+```json 200
+{
+  "status": 200,
+  "code": "OK",
+  "message": "Instituciones retornadas correctamente",
+  "data": [
+    { "id_tipo_reserva": 1, "nombre": "Confirmación de matrícula" },
+    { "id_tipo_reserva": 2, "nombre": "Entrega de boletín" },
+    { "id_tipo_reserva": 3, "nombre": "Reunión de padres" }
+  ]
+}
+```
+
+---
+
+## POST /guardian-reservations
+
+Returns student, sede, and guardian data needed to build the reservation form for an authenticated user. This is typically called after login to pre-populate the reservation interface for a secretary or coordinator managing guardian check-ins.
+
+<Info>Requires a valid `token` header.</Info>
+
+### Request body
+
+<ParamField body="fk_sede" type="number">
+  The sede (campus) ID to scope the query.
+</ParamField>
+
+<ParamField body="fk_institucion" type="number">
+  The institution ID. Either `fk_sede` or `fk_institucion` should be provided depending on the scope needed.
+</ParamField>
+
+### Headers
+
+<ParamField header="token" type="string" required>
+  Access token obtained from `POST /auth/login`.
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` if the query failed.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  `"Datos de la sede obtenidos exitosamente"` on success.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  Combined student, sede, and guardian records for the requested scope.
+</ResponseField>
+
+### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/guardian-reservations \
+  --header 'Content-Type: application/json' \
+  --header 'token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' \
+  --data '{
+    "fk_sede": 3
+  }'
+```
+
+```javascript JavaScript
+const response = await fetch('https://api.example.com/guardian-reservations', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...'
+  },
+  body: JSON.stringify({ fk_sede: 3 })
+});
+const data = await response.json();
+```
+
+</CodeGroup>
+
+**Success response**
+
+```json 200
+{
+  "status": 200,
+  "code": "OK",
+  "message": "Datos de la sede obtenidos exitosamente",
+  "data": {
+    "estudiantes": [...],
+    "acudientes": [...],
+    "sede": { "id_sede": 3, "nombre_sede": "Sede Norte" }
+  }
+}
+```
+
+---
+
+## POST /guardian-student
+
+Returns the student selection data for a specific guardian. Use this to let an authenticated user choose which of their linked students they are registering a reservation for.
+
+<Info>Requires a valid `token` header.</Info>
+
+### Request body
+
+<ParamField body="fk_acudiente" type="number">
+  The guardian ID whose linked students should be returned.
+</ParamField>
+
+<ParamField body="fk_sede" type="number">
+  The sede to scope the student list to.
+</ParamField>
+
+### Headers
+
+<ParamField header="token" type="string" required>
+  Access token obtained from `POST /auth/login`.
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  `"Datos de la sede obtenidos exitosamente"` on success.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  Student selection data for the guardian.
+</ResponseField>
+
+### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/guardian-student \
+  --header 'Content-Type: application/json' \
+  --header 'token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' \
+  --data '{
+    "fk_acudiente": 34,
+    "fk_sede": 3
+  }'
+```
+
+```javascript JavaScript
+const response = await fetch('https://api.example.com/guardian-student', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...'
+  },
+  body: JSON.stringify({ fk_acudiente: 34, fk_sede: 3 })
+});
+const data = await response.json();
+```
+
+</CodeGroup>
+
+**Success response**
+
+```json 200
+{
+  "status": 200,
+  "code": "OK",
+  "message": "Datos de la sede obtenidos exitosamente",
+  "data": {
+    "estudiantes": [
+      { "id_estudiante": 12, "nombre_completo": "Carlos Martínez", "id_grado": 5 }
+    ]
+  }
+}
+```
+
+---
+
+## POST /slots-internal
+
+Registers a slot through the internal (staff-authenticated) flow. The body structure mirrors `POST /slots` but the request must carry a valid token, making it suitable for secretaries or coordinators who register slots on behalf of guardians.
+
+<Info>Requires a valid `token` header.</Info>
+
+### Request body
+
+<ParamField body="fk_estudiante" type="number">
+  The student ID the slot is being registered for.
+</ParamField>
+
+<ParamField body="fk_acudiente" type="number">
+  The guardian (acudiente) ID.
+</ParamField>
+
+<ParamField body="fk_tipo_reserva" type="number">
+  The reservation type ID from `POST /values/reservations`.
+</ParamField>
+
+<ParamField body="fecha_hora" type="string">
+  The requested date and time in ISO 8601 format.
+</ParamField>
+
+### Headers
+
+<ParamField header="token" type="string" required>
+  Access token obtained from `POST /auth/login`.
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` if the slot could not be registered.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  `"Cupo registrado correctamente"` on success.
+</ResponseField>
+
+### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/slots-internal \
+  --header 'Content-Type: application/json' \
+  --header 'token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' \
+  --data '{
+    "fk_estudiante": 12,
+    "fk_acudiente": 34,
+    "fk_tipo_reserva": 2,
+    "fecha_hora": "2024-08-16T10:00:00"
+  }'
+```
+
+```javascript JavaScript
+const response = await fetch('https://api.example.com/slots-internal', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...'
+  },
+  body: JSON.stringify({
+    fk_estudiante: 12,
+    fk_acudiente: 34,
+    fk_tipo_reserva: 2,
+    fecha_hora: '2024-08-16T10:00:00'
+  })
+});
+const data = await response.json();
+```
+
+</CodeGroup>
+
+**Success response**
+
+```json 200
+{
+  "status": 200,
+  "code": "OK",
+  "message": "Cupo registrado correctamente",
+  "data": {}
+}
+```
+
+---
+
+## POST /slots-values
+
+Retrieves the reservation slot data for a given context (e.g., all slots booked for a sede on a given day). Used by authenticated staff to manage and display the reservation schedule.
+
+<Info>Requires a valid `token` header.</Info>
+
+### Request body
+
+<ParamField body="fk_sede" type="number">
+  The sede to query reservation slots for.
+</ParamField>
+
+<ParamField body="fecha" type="string">
+  Optional date filter in `YYYY-MM-DD` format to retrieve slots for a specific day.
+</ParamField>
+
+### Headers
+
+<ParamField header="token" type="string" required>
+  Access token obtained from `POST /auth/login`.
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  `"Datos de la sede obtenidos exitosamente"` on success.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  Slot records for the given sede and optional date filter.
+</ResponseField>
+
+### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/slots-values \
+  --header 'Content-Type: application/json' \
+  --header 'token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' \
+  --data '{
+    "fk_sede": 3,
+    "fecha": "2024-08-15"
+  }'
+```
+
+```javascript JavaScript
+const response = await fetch('https://api.example.com/slots-values', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...'
+  },
+  body: JSON.stringify({ fk_sede: 3, fecha: '2024-08-15' })
+});
+const data = await response.json();
+```
+
+</CodeGroup>
+
+**Success response**
+
+```json 200
+{
+  "status": 200,
+  "code": "OK",
+  "message": "Datos de la sede obtenidos exitosamente",
+  "data": {
+    "slots": [
+      {
+        "id_cupo": 55,
+        "fk_estudiante": 12,
+        "fk_acudiente": 34,
+        "fecha_hora": "2024-08-15T09:00:00.000Z",
+        "nombre_tipo_reserva": "Confirmación de matrícula"
+      }
+    ]
+  }
+}
+```
+
+---
+
+## POST /values/student/guardian
+
+Returns student data for a specific identification number to verify the student's identity and retrieve their linked guardian before completing a signature or reservation. This endpoint powers the lookup step on signature pads and enrollment kiosks.
+
+<Info>Requires a valid `token` header.</Info>
+
+### Request body
+
+<ParamField body="numero_identificacion" type="string">
+  The student's national identification number to look up.
+</ParamField>
+
+<ParamField body="fk_sede" type="number">
+  The sede the student is enrolled in. Used to scope the query.
+</ParamField>
+
+### Headers
+
+<ParamField header="token" type="string" required>
+  Access token obtained from `POST /auth/login`.
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` if the student was not found or a server error occurred.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  `"Datos del estudiante obtenidos correctamente"` on success.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  Student identity and linked guardian data, used to pre-fill the guardian signature form.
+  <Expandable title="properties">
+    <ResponseField name="slotIds" type="object">
+      Contains identifying fields for the matched student and their associated guardian(s). The exact shape depends on the service layer implementation.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/values/student/guardian \
+  --header 'Content-Type: application/json' \
+  --header 'token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' \
+  --data '{
+    "numero_identificacion": "1098765432",
+    "fk_sede": 3
+  }'
+```
+
+```javascript JavaScript
+const response = await fetch('https://api.example.com/values/student/guardian', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...'
+  },
+  body: JSON.stringify({
+    numero_identificacion: '1098765432',
+    fk_sede: 3
+  })
+});
+const data = await response.json();
+```
+
+</CodeGroup>
+
+**Success response**
+
+```json 200
+{
+  "status": 200,
+  "code": "OK",
+  "message": "Datos del estudiante obtenidos correctamente",
+  "data": {
+    "id_estudiante": 12,
+    "primer_nombre": "Carlos",
+    "primer_apellido": "Martínez",
+    "numero_identificacion": "1098765432",
+    "acudiente": {
+      "id_acudiente": 34,
+      "nombre_acudiente": "María Martínez",
+      "parentesco": "Madre"
+    }
+  }
+}
+```
+
+**Error — student not found**
+
+```json 200
+{
+  "status": 200,
+  "code": "ERROR",
+  "message": "Estudiante no encontrado",
+  "data": {}
+}
+```

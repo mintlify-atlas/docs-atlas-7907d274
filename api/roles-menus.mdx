@@ -1,0 +1,199 @@
+---
+title: "Roles and menus: user access control API reference"
+description: "Retrieve available user roles and fetch the navigation menu items assigned to a specific role in the Barranquilla Academic Backend."
+---
+
+Roles and menus are the two building blocks of UI access control in the Barranquilla Academic Backend. After a successful login, the client receives the user's `rol` (role ID) in the session payload. Use that ID to query the menu items the user is allowed to see, then render your navigation accordingly. Both endpoints require a valid `token` header.
+
+<Info>
+  The `rol` and `name_rol` fields returned by `POST /auth/login` can be passed directly to `POST /menus/:roleId` without a separate roles lookup. Use `GET /roles` when you need to display a role picker, such as during user registration.
+</Info>
+
+---
+
+## GET /roles
+
+Returns the complete list of available roles. Use this to populate role selection dropdowns in registration forms or administrative interfaces.
+
+### Headers
+
+<ParamField header="token" type="string" required>
+  Access token from `/auth/login`.
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">
+  `OK` when roles are found, `USER001` if no roles exist, `ERROR` for unexpected failures.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  `"tipos de roles encontrados"` on success.
+</ResponseField>
+
+<ResponseField name="data" type="object[]">
+  Array of role objects.
+  <Expandable title="role properties" defaultOpen={true}>
+    <ResponseField name="id_rol" type="number">
+      Numeric role identifier. Pass this value as `roleId` in `POST /menus/:roleId`.
+    </ResponseField>
+    <ResponseField name="nombre_rol" type="string">
+      Human-readable role name (e.g. `"Docente"`, `"Rector"`, `"Coordinador"`).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url https://api.example.com/roles \
+  --header 'token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...'
+```
+
+```javascript JavaScript
+const response = await fetch('https://api.example.com/roles', {
+  method: 'GET',
+  headers: { 'token': accessToken }
+});
+const data = await response.json();
+```
+
+</CodeGroup>
+
+**Success response**
+
+```json 200
+{
+  "status": 200,
+  "code": "OK",
+  "message": "tipos de roles encontrados",
+  "data": [
+    { "id_rol": 2, "nombre_rol": "Administrador Institución" },
+    { "id_rol": 3, "nombre_rol": "Docente" },
+    { "id_rol": 4, "nombre_rol": "Rector" },
+    { "id_rol": 5, "nombre_rol": "Coordinador" },
+    { "id_rol": 6, "nombre_rol": "Acudiente" },
+    { "id_rol": 7, "nombre_rol": "Estudiante" }
+  ]
+}
+```
+
+---
+
+## POST /menus/:roleId
+
+Returns the ordered list of menu items available to a specific role. Each item carries the display label, the frontend route, and an icon identifier. Render these items as your sidebar or top navigation after login.
+
+### Headers
+
+<ParamField header="token" type="string" required>
+  Access token from `/auth/login`.
+</ParamField>
+
+### Path parameters
+
+<ParamField path="roleId" type="number" required>
+  The numeric role ID. Use the `rol` value from the login response or an ID obtained from `GET /roles`.
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">
+  `OK` when menu items are found, `USER001` if none exist for the role, `ERROR` for unexpected failures.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  `"datos del menu encontrados"` on success.
+</ResponseField>
+
+<ResponseField name="data" type="object[]">
+  Ordered array of menu items for the role.
+  <Expandable title="menu item properties" defaultOpen={true}>
+    <ResponseField name="option" type="string">
+      Display label for the menu item (maps to `nombre_menu` in the database).
+    </ResponseField>
+    <ResponseField name="link" type="string">
+      Frontend route path to navigate to when the item is selected.
+    </ResponseField>
+    <ResponseField name="icon" type="string">
+      Icon identifier string for the menu item (framework-specific; typically a Material Icons or similar name).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/menus/3 \
+  --header 'token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' \
+  --header 'Content-Type: application/json'
+```
+
+```javascript JavaScript
+const roleId = loginData.rol; // from /auth/login response
+const response = await fetch(`https://api.example.com/menus/${roleId}`, {
+  method: 'POST',
+  headers: {
+    'token': accessToken,
+    'Content-Type': 'application/json'
+  }
+});
+const data = await response.json();
+```
+
+</CodeGroup>
+
+**Success response**
+
+```json 200
+{
+  "status": 200,
+  "code": "OK",
+  "message": "datos del menu encontrados",
+  "data": [
+    {
+      "option": "Inicio",
+      "link": "/dashboard",
+      "icon": "home"
+    },
+    {
+      "option": "Mis Asignaturas",
+      "link": "/asignaturas",
+      "icon": "book"
+    },
+    {
+      "option": "Asistencia",
+      "link": "/asistencia",
+      "icon": "check_circle"
+    },
+    {
+      "option": "Notas",
+      "link": "/notas",
+      "icon": "grade"
+    }
+  ]
+}
+```
+
+**No menu items found**
+
+```json 200
+{
+  "status": 200,
+  "code": "USER001",
+  "message": "datos del menu no encontrados",
+  "data": {}
+}
+```
+
+---
+
+<Info>
+  Roles and menus directly control what each user sees after login. The `rol` field in the login response determines which menu items to fetch, and the returned `link` values map to frontend routes. Always re-fetch the menu after a role change rather than caching it across sessions.
+</Info>

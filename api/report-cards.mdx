@@ -1,0 +1,414 @@
+---
+title: "Report cards (boletines): student and teacher views"
+description: "Retrieve full student report cards with period grades, subject averages, attendance summaries, and logros for both standard and transition grade levels."
+---
+
+A boletin (report card) is the end-of-period summary document that aggregates a student's academic performance across all subjects. The Barranquilla Academic Backend exposes two boletin endpoints: one for the standard numeric grading system used in primary and secondary grades, and one for grado transición (pre-school), which uses the propósito and DBA qualitative assessment model. Both endpoints require a valid `token` header and return all the data needed to render a printed or on-screen report card.
+
+---
+
+## POST /students/boletin
+
+Returns the full report card for a student in a given grade and period. The response includes every subject, the list of individual notes with their percentage weights, the weighted average per subject, the institution's grading scale thresholds, attendance totals, and any logros (achievement descriptors) associated with each subject.
+
+<Info>Requires the `token` header.</Info>
+
+<Tip>
+  This endpoint powers the printable boletin view. Request it once per period to populate the entire report card page without additional queries.
+</Tip>
+
+#### Request body
+
+<ParamField body="id_estudiante" type="number" required>
+  ID of the student whose report card you want to generate.
+</ParamField>
+
+<ParamField body="id_grado" type="number" required>
+  Grade group the student is enrolled in.
+</ParamField>
+
+<ParamField body="id_periodo" type="number" required>
+  Academic period (e.g. 1, 2, 3, or 4).
+</ParamField>
+
+<ParamField body="id_sede" type="number" required>
+  Sede (campus) context for the report card.
+</ParamField>
+
+#### Response
+
+<ResponseField name="status" type="number">
+  Always `200`.
+</ResponseField>
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Human-readable result message.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties" defaultOpen={true}>
+    <ResponseField name="estudiante" type="object">
+      Student identity and enrollment information.
+      <Expandable title="student properties">
+        <ResponseField name="id_estudiante" type="number">
+          Student primary key.
+        </ResponseField>
+        <ResponseField name="nombre_completo" type="string">
+          Full name of the student.
+        </ResponseField>
+        <ResponseField name="numero_identificacion" type="string">
+          Student's national identification number.
+        </ResponseField>
+        <ResponseField name="nombre_grado" type="string">
+          Grade level name (e.g. `"Quinto"`).
+        </ResponseField>
+        <ResponseField name="grupo" type="string">
+          Group label (e.g. `"A"`).
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="institucion" type="object">
+      Institution and sede branding data used to render the report card header.
+      <Expandable title="institution properties">
+        <ResponseField name="nombre_institucion" type="string">
+          Name of the institution.
+        </ResponseField>
+        <ResponseField name="nombre_sede" type="string">
+          Name of the sede.
+        </ResponseField>
+        <ResponseField name="link_logo" type="string">
+          URL of the institution logo.
+        </ResponseField>
+        <ResponseField name="color_principal" type="string">
+          Primary brand color (hex).
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="periodo" type="object">
+      Period metadata.
+      <Expandable title="period properties">
+        <ResponseField name="id_periodo" type="number">
+          Period ID.
+        </ResponseField>
+        <ResponseField name="nombre_periodo" type="string">
+          Period label (e.g. `"Primer Período"`).
+        </ResponseField>
+        <ResponseField name="fecha_inicio" type="string">
+          Period start date.
+        </ResponseField>
+        <ResponseField name="fecha_fin" type="string">
+          Period end date.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="asignaturas" type="object[]">
+      Per-subject grade breakdown.
+      <Expandable title="subject grade properties">
+        <ResponseField name="nombre_asignatura" type="string">
+          Subject name.
+        </ResponseField>
+        <ResponseField name="promedio" type="number">
+          Weighted average grade for this subject in the period.
+        </ResponseField>
+        <ResponseField name="notas" type="object[]">
+          Individual note type scores that contribute to the average.
+          <Expandable title="note score properties">
+            <ResponseField name="nombre_nota" type="string">
+              Note type name.
+            </ResponseField>
+            <ResponseField name="porcentaje" type="number">
+              Weight of this note in the subject grade (0–100).
+            </ResponseField>
+            <ResponseField name="valor" type="number">
+              Score the student received.
+            </ResponseField>
+          </Expandable>
+        </ResponseField>
+        <ResponseField name="logros" type="object[]">
+          Achievement descriptors for this subject in the period.
+          <Expandable title="logro properties">
+            <ResponseField name="descripcion" type="string">
+              Logro description text.
+            </ResponseField>
+            <ResponseField name="nombre_tipo_logro" type="string">
+              Logro type (e.g. `"Cognitivo"`, `"Actitudinal"`).
+            </ResponseField>
+          </Expandable>
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="asistencia" type="object">
+      Attendance summary for the period.
+      <Expandable title="attendance summary properties">
+        <ResponseField name="total_clases" type="number">
+          Total class sessions held in the period.
+        </ResponseField>
+        <ResponseField name="presentes" type="number">
+          Sessions the student attended.
+        </ResponseField>
+        <ResponseField name="ausentes" type="number">
+          Sessions the student was absent without justification.
+        </ResponseField>
+        <ResponseField name="excusas" type="number">
+          Sessions the student was absent with a valid excuse.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="escala" type="object[]">
+      Institutional grading scale thresholds, used to display the performance band (e.g. Bajo, Básico, Alto, Superior).
+      <Expandable title="scale properties">
+        <ResponseField name="nombre_escala" type="string">
+          Performance band name.
+        </ResponseField>
+        <ResponseField name="valor_minimo" type="number">
+          Minimum score for this band.
+        </ResponseField>
+        <ResponseField name="valor_maximo" type="number">
+          Maximum score for this band.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/students/boletin \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{
+    "id_estudiante": 101,
+    "id_grado": 3,
+    "id_periodo": 1,
+    "id_sede": 2
+  }'
+```
+
+```javascript JavaScript
+const res = await fetch('https://api.example.com/students/boletin', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'token': accessToken },
+  body: JSON.stringify({
+    id_estudiante: 101,
+    id_grado: 3,
+    id_periodo: 1,
+    id_sede: 2
+  })
+});
+const { data } = await res.json();
+// data.asignaturas contains the per-subject grade breakdown
+```
+
+</CodeGroup>
+
+```json Success response
+{
+  "status": 200,
+  "code": "OK",
+  "message": "",
+  "data": {
+    "estudiante": {
+      "id_estudiante": 101,
+      "nombre_completo": "Laura Martínez",
+      "numero_identificacion": "9876543210",
+      "nombre_grado": "Quinto",
+      "grupo": "A"
+    },
+    "periodo": {
+      "id_periodo": 1,
+      "nombre_periodo": "Primer Período",
+      "fecha_inicio": "2025-01-20",
+      "fecha_fin": "2025-03-28"
+    },
+    "asignaturas": [
+      {
+        "nombre_asignatura": "Matemáticas",
+        "promedio": 4.3,
+        "notas": [
+          { "nombre_nota": "Quizz 1", "porcentaje": 20, "valor": 4.0 },
+          { "nombre_nota": "Examen Parcial", "porcentaje": 30, "valor": 4.5 },
+          { "nombre_nota": "Trabajo Final", "porcentaje": 50, "valor": 4.4 }
+        ],
+        "logros": [
+          {
+            "descripcion": "Resuelve ecuaciones de primer grado con precisión",
+            "nombre_tipo_logro": "Cognitivo"
+          }
+        ]
+      }
+    ],
+    "asistencia": {
+      "total_clases": 40,
+      "presentes": 37,
+      "ausentes": 2,
+      "excusas": 1
+    },
+    "escala": [
+      { "nombre_escala": "Bajo", "valor_minimo": 1.0, "valor_maximo": 2.9 },
+      { "nombre_escala": "Básico", "valor_minimo": 3.0, "valor_maximo": 3.9 },
+      { "nombre_escala": "Alto", "valor_minimo": 4.0, "valor_maximo": 4.5 },
+      { "nombre_escala": "Superior", "valor_minimo": 4.6, "valor_maximo": 5.0 }
+    ]
+  }
+}
+```
+
+---
+
+## POST /docente/boletin
+
+Returns the teacher's view of a student's transition-grade report card. This endpoint is the boletin for grado transición students and returns qualitative propósito and DBA assessments instead of numeric subject averages. It is also available as part of the [transition notes API](/api/transition-notes).
+
+<Info>Requires the `token` header.</Info>
+
+<Note>
+  This endpoint is only applicable for students enrolled in grado transición. For all other grades, use `POST /students/boletin`.
+</Note>
+
+#### Request body
+
+<ParamField body="id_estudiante" type="number" required>
+  ID of the transition student whose report card you want to retrieve.
+</ParamField>
+
+<ParamField body="id_periodo" type="number" required>
+  Academic period.
+</ParamField>
+
+<ParamField body="id_docente" type="number" required>
+  Teacher whose assessments are included in the report.
+</ParamField>
+
+#### Response
+
+<ResponseField name="status" type="number">
+  Always `200`.
+</ResponseField>
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties">
+    <ResponseField name="estudiante" type="object">
+      Student identity information.
+      <Expandable title="student properties">
+        <ResponseField name="id_estudiante" type="number">
+          Student primary key.
+        </ResponseField>
+        <ResponseField name="nombre_completo" type="string">
+          Full name.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+    <ResponseField name="asignaturas" type="object[]">
+      Transition subjects included in the report.
+      <Expandable title="subject properties">
+        <ResponseField name="nombre_asignatura" type="string">
+          Subject name.
+        </ResponseField>
+        <ResponseField name="propositos" type="object[]">
+          Propósito-level assessments for this subject.
+          <Expandable title="propósito properties">
+            <ResponseField name="descripcion_proposito" type="string">
+              Propósito description text.
+            </ResponseField>
+            <ResponseField name="dbas" type="object[]">
+              DBA assessments under this propósito.
+              <Expandable title="DBA assessment properties">
+                <ResponseField name="descripcion_dba" type="string">
+                  DBA description.
+                </ResponseField>
+                <ResponseField name="descripcion" type="string">
+                  Teacher's qualitative observation for this student on this DBA.
+                </ResponseField>
+              </Expandable>
+            </ResponseField>
+          </Expandable>
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/docente/boletin \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{
+    "id_estudiante": 55,
+    "id_periodo": 2,
+    "id_docente": 15
+  }'
+```
+
+```javascript JavaScript
+const res = await fetch('https://api.example.com/docente/boletin', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'token': accessToken },
+  body: JSON.stringify({
+    id_estudiante: 55,
+    id_periodo: 2,
+    id_docente: 15
+  })
+});
+```
+
+</CodeGroup>
+
+```json Success response
+{
+  "status": 200,
+  "code": "OK",
+  "message": "",
+  "data": {
+    "estudiante": {
+      "id_estudiante": 55,
+      "nombre_completo": "Sofía Pérez"
+    },
+    "asignaturas": [
+      {
+        "nombre_asignatura": "Dimensión Cognitiva",
+        "propositos": [
+          {
+            "descripcion_proposito": "Explora el entorno natural y social",
+            "dbas": [
+              {
+                "descripcion_dba": "Describe características de seres vivos",
+                "descripcion": "Identifica con seguridad los seres vivos de su entorno inmediato"
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+---
+
+## Choosing the right boletin endpoint
+
+| Grade type | Endpoint | Grade format |
+|---|---|---|
+| Grado transición (pre-school) | `POST /docente/boletin` | Qualitative descriptions per DBA |
+| All other grades (1–11) | `POST /students/boletin` | Numeric weighted averages per subject |
+
+<Warning>
+  Both endpoints require a valid `token` header. Calling the wrong endpoint for a student's grade level will return an empty or incorrect data set without an explicit error.
+</Warning>

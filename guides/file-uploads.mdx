@@ -1,0 +1,126 @@
+---
+title: "Upload student files, documents, and base64 signatures"
+description: "Upload student documents, institution files, and base64-encoded signatures using three endpoints, each suited to a different file delivery pattern."
+---
+
+The Barranquilla Academic Backend provides three file upload endpoints for different scenarios: a generic multipart upload organised by student ID, a named-file upload that prevents duplicate filenames in cloud storage, and a base64 upload for signatures and photos captured directly in a browser or mobile app. A separate endpoint handles bulk student registration via Excel. All file uploads use `express-fileupload` with a **20 MB per-file limit**; temporary files are written to `/tmp/` before being forwarded to cloud storage.
+
+## Allowed folders
+
+Every upload endpoint requires a `folder` path parameter that must be one of the following whitelisted values:
+
+| Folder | Purpose |
+|---|---|
+| `estudiantes` | Student identity documents |
+| `acudientes` | Guardian documents |
+| `contratos` | Contracts |
+| `fotosEstudiantes` | Student photos |
+| `instituciones` | Institution branding assets |
+| `observador` | Observer (disciplinary record) attachments |
+
+Requests using any other folder name are rejected with `"code": "ERROR"` and `"message": "Carpeta no permitida"`.
+
+---
+
+## Generic folder upload
+
+`POST /upload/:folder` stores one or more files and organises them under the student's identification number within the target folder. Use this endpoint when you need to track which student a document belongs to.
+
+```bash
+curl -X POST https://api.example.com/upload/estudiantes \
+  -H "token: Bearer <token>" \
+  -F "identificacion=1098765432" \
+  -F "documento=@/path/to/cedula.pdf" \
+  -F "piar=@/path/to/piar.xlsx"
+```
+
+- The `identificacion` form field is **required**. The backend uses it to build the storage path.
+- You can include multiple file fields in a single request; each is processed independently.
+- Returns an array of results under `data`, grouped by form field name.
+
+```json
+{
+  "status": 200,
+  "code": "OK",
+  "message": "Archivos guardados correctamente",
+  "data": [
+    { "field": "documento", "files": [{ "url": "https://..." }] },
+    { "field": "piar",      "files": [{ "url": "https://..." }] }
+  ]
+}
+```
+
+---
+
+## Named file upload
+
+`POST /uploads/:folder` stores files using their original filename rather than a system-generated name. This avoids accidental overwrites when re-uploading a corrected version of the same file.
+
+```bash
+curl -X POST https://api.example.com/uploads/contratos \
+  -H "token: Bearer <token>" \
+  -F "contrato=@/path/to/contrato-2026.pdf"
+```
+
+Unlike `POST /upload/:folder`, this endpoint does **not** require an `identificacion` field — the filename itself is used as the storage key.
+
+<Warning>
+  If two different students share a document with the same filename, the second upload will overwrite the first in cloud storage. Use `POST /upload/:folder` (with `identificacion`) when files must be stored per-student.
+</Warning>
+
+---
+
+## Base64 signature and photo upload
+
+`POST /uploadfirma/:folder` accepts a base64-encoded image string instead of a binary file. This is the preferred approach when capturing signatures on a canvas element or taking photos in a web or mobile client.
+
+```bash
+curl -X POST https://api.example.com/uploadfirma/fotosEstudiantes \
+  -H "Content-Type: application/json" \
+  -d '{
+    "identificacion": "1098765432",
+    "imageBase64": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAA..."
+  }'
+```
+
+- Both `identificacion` and `imageBase64` are required.
+- This endpoint does **not** require a Bearer token, making it suitable for guardian or student-facing kiosk flows.
+- The backend decodes the base64 string, writes the image to cloud storage, and returns the public URL.
+
+<Note>
+  Even though no token is required, requests are still subject to the 20 MB JSON body limit configured in `index.js` (`express.json({ limit: "100mb" })` is the raw body limit; a base64-encoded 15 MB image expands to roughly 20 MB of text).
+</Note>
+
+---
+
+## Bulk student registration via Excel
+
+`POST /upload/students/file` is specifically for importing students from a spreadsheet. It is separate from the document upload endpoints and does not use a `folder` parameter.
+
+```bash
+curl -X POST https://api.example.com/upload/students/file \
+  -H "token: Bearer <token>" \
+  -F "archivo=@/path/to/students.xlsx"
+```
+
+- The file field must be named `archivo`.
+- Only `.xlsx` files are supported; the backend parses the first sheet.
+- Rows are processed in batches of 500 to avoid memory pressure.
+- The response includes a count of successful inserts and an `errores` array for any rows that failed.
+
+```json
+{
+  "status": 200,
+  "code": "OK",
+  "message": "Total de registros insertados: 312",
+  "data": {
+    "errores": [
+      { "row": 45, "reason": "Duplicate identification number" }
+    ]
+  }
+}
+```
+
+<Warning>
+  The global file upload limit is **20 MB** (`fileSize: 20 * 1024 * 1024` in `index.js`). Uploads that exceed this limit are aborted immediately by `express-fileupload` before reaching any controller. Temp files are written to `/tmp/` and cleaned up after the request completes.
+</Warning>

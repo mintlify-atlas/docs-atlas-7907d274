@@ -1,0 +1,249 @@
+---
+title: "Academic structure: grades, subjects, notes, and periods"
+description: "Learn how sedes, grades, subjects, notes, periods, logros, and transition notes fit together to model Colombian school academic management."
+---
+
+The academic structure of the Barranquilla Academic Backend maps directly onto how Colombian schools operate. Starting from a sede (campus), you register grades, assign subjects to those grades, create note types with percentage weights, and then record student scores per period. Pre-school (transición) grades follow a separate note structure built around purposes (propósitos) and DBAs. Institutions can also define custom achievement criteria (logros) applied across subjects.
+
+## Structure overview
+
+The hierarchy from campus setup to grade entry:
+
+<Steps>
+  <Step title="Register grades (grados)">
+    Use `POST /grades` to create one or more grades under a sede. Each grade includes one or more groups (grupos), for example "Grado 5 — Grupo A".
+  </Step>
+  <Step title="Register subjects (asignaturas)">
+    Use `POST /asignatures` to create a subject and assign it to one or more grades within the sede.
+  </Step>
+  <Step title="Assign teachers">
+    Use `POST /teachers` to register a teacher and link them to subjects, grades, and a workday within the sede.
+  </Step>
+  <Step title="Enroll students">
+    Use `POST /students` to enroll individual students, or `POST /upload/students/file` for bulk Excel import. Assign the student to a grade with `POST /student/grades`.
+  </Step>
+  <Step title="Create note types">
+    Use `POST /notes` to define the note types for a subject in a given period, grade, and teacher. Each note has a `nombre_nota`, a `porcentaje` (percentage weight), and a `logro` description. Percentages across all notes for the same subject, grade, period, and teacher must sum to 100.
+  </Step>
+  <Step title="Record student scores">
+    Use `POST /assignment/notes` to record a student's score on each note type. Update scores with `PATCH /assignment_note`.
+  </Step>
+  <Step title="Generate report cards">
+    Use `POST /students/boletin` to retrieve a student's full report card for a period.
+  </Step>
+</Steps>
+
+## Periods (periodos)
+
+A period represents an academic term (bimestre, trimestre, etc.). Notes are always tied to a specific period — you cannot record scores without specifying which period they belong to.
+
+Retrieve active periods (no authentication required):
+
+```bash
+curl -X GET https://your-api-host/periods
+```
+
+Response shape:
+
+```json
+{
+  "code": "OK",
+  "data": [
+    { "id_periodo": 1, "nombre_periodo": "Primer Periodo" },
+    { "id_periodo": 2, "nombre_periodo": "Segundo Periodo" }
+  ]
+}
+```
+
+<Info>
+  The `GET /periods` endpoint returns only periods with active status. Period management (creating/deactivating periods) is handled at the database level by administrators.
+</Info>
+
+## Grades (grados)
+
+Grades are registered per sede and include one or more groups. They represent school year levels (e.g. Primero, Segundo, … Undécimo, Transición).
+
+```bash
+curl -X POST https://your-api-host/grades \
+  -H "token: Bearer <access-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "fk_sede": 5,
+    "nombre_grado": "Quinto",
+    "grupos": ["A", "B"]
+  }'
+```
+
+Retrieve grades for a sede:
+
+```bash
+curl -X POST https://your-api-host/grade/5
+```
+
+Update grade metadata:
+
+```bash
+curl -X PATCH https://your-api-host/grade/5/grado/12 \
+  -H "token: Bearer <access-token>"
+```
+
+## Subjects (asignaturas)
+
+Subjects are registered under a sede and linked to one or more grades. A subject can be taught by multiple teachers in different groups or periods.
+
+```bash
+curl -X POST https://your-api-host/asignatures \
+  -H "token: Bearer <access-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "nombre_asignatura": "Matemáticas",
+    "fk_sede": 5,
+    "grades": [12, 13]
+  }'
+```
+
+Retrieve all subjects for a sede:
+
+```bash
+curl -X POST https://your-api-host/sedes/5/subjects \
+  -H "token: Bearer <access-token>"
+```
+
+## Notes (notas / calificaciones)
+
+A note type defines one graded activity within a subject for a specific period, grade, and teacher. Typical note types include evaluaciones, tareas, trabajos, and participación. Each note carries a `porcentaje` weight. The sum of all note percentages for the same `(fk_asignatura, fk_grade, fk_period, fk_docente)` combination must equal **100**.
+
+```bash
+curl -X POST https://your-api-host/notes \
+  -H "token: Bearer <access-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "notes": [
+      {
+        "name_note": "Evaluación parcial",
+        "porcentage": 40,
+        "logro": "Comprende operaciones básicas",
+        "fk_asignature": 7,
+        "fk_docente": 18,
+        "fk_period": 1,
+        "fk_grade": 12
+      },
+      {
+        "name_note": "Trabajo en clase",
+        "porcentage": 30,
+        "logro": "Aplica conceptos en ejercicios",
+        "fk_asignature": 7,
+        "fk_docente": 18,
+        "fk_period": 1,
+        "fk_grade": 12
+      },
+      {
+        "name_note": "Tarea",
+        "porcentage": 30,
+        "logro": "Refuerza aprendizaje autónomo",
+        "fk_asignature": 7,
+        "fk_docente": 18,
+        "fk_period": 1,
+        "fk_grade": 12
+      }
+    ]
+  }'
+```
+
+<Warning>
+  Note percentages must sum to exactly 100 for each `(subject, grade, period, teacher)` group. Use `POST /createourupdatenote` when you need to add a new note type and automatically rebalance the percentages of the existing notes in the same group.
+</Warning>
+
+### Assigning scores to students
+
+Once note types exist, record individual student scores:
+
+```bash
+curl -X POST https://your-api-host/assignment/notes \
+  -H "token: Bearer <access-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "fk_estudiante": 55,
+    "fk_nota": 101,
+    "valor": 4.2
+  }'
+```
+
+Scores are updated with `PATCH /assignment_note`.
+
+## Transition notes (notas de transición)
+
+Pre-school and transición grades use a different note model based on **purposes** (propósitos) and **DBAs** (Derechos Básicos de Aprendizaje), which are the Colombian Ministry of Education's foundational learning standards.
+
+| Concept | Description |
+|---|---|
+| Propósito | A learning goal registered per institution for a transition subject |
+| DBA | A specific learning right attached to a propósito |
+| Transition note | A score recorded per student per propósito/DBA, not per traditional note type |
+
+Setup flow for transition grades:
+
+1. Register purposes and DBAs with `POST /purposes`
+2. Retrieve institution purposes with `POST /purpose/institution`
+3. Retrieve DBAs for a purpose with `POST /dba/purpose`
+4. Create transition note definitions with `POST /transition/note`
+5. Record student scores with `POST /notes/transition/student`
+6. Retrieve student transition scores with `POST /student/note/transition`
+7. Generate transition report cards with `POST /docente/boletin`
+
+<Tip>
+  Use `POST /note/transition` to retrieve the note structure for a transition subject before recording scores. This confirms that the propósitos and DBAs are configured correctly for the grade.
+</Tip>
+
+## Logros (achievements)
+
+Logros are institution-defined achievement criteria that describe what a student should demonstrate. They are registered at the institution level and referenced on individual notes via the `logro` field.
+
+Register a logro for an institution:
+
+```bash
+curl -X POST https://your-api-host/logro_institution \
+  -H "token: Bearer <access-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "descripcion": "Demuestra comprensión de fracciones en contextos reales",
+    "fk_institucion": 3,
+    "fk_tipo_logro": 1
+  }'
+```
+
+Retrieve logro types:
+
+```bash
+curl -X GET https://your-api-host/type_logro \
+  -H "token: Bearer <access-token>"
+```
+
+Retrieve logros for an institution:
+
+```bash
+curl -X POST https://your-api-host/logro_data \
+  -H "token: Bearer <access-token>"
+```
+
+Update a logro:
+
+```bash
+curl -X PATCH https://your-api-host/logro/8/institucion/3 \
+  -H "token: Bearer <access-token>"
+```
+
+<AccordionGroup>
+  <Accordion title="Can a subject belong to more than one grade?">
+    Yes. When you register a subject with `POST /asignatures`, you supply an array of `grades`. The subject is linked to each grade in the list. Use `POST /gradeS/:asignatureId` to retrieve all grades currently linked to a subject.
+  </Accordion>
+  <Accordion title="What is the difference between a note and an assignment note?">
+    A **note** (`POST /notes`) defines a graded activity type — its name, percentage, and logro. An **assignment note** (`POST /assignment/notes`) is the actual score a specific student received on that note type. Notes are templates; assignment notes are individual records.
+  </Accordion>
+  <Accordion title="How do I see all notes for a student in a given period?">
+    Use `POST /note/student/:studentId` to retrieve all note scores for a student. For the full formatted report card used on the boletín, use `POST /students/boletin`.
+  </Accordion>
+  <Accordion title="What grades use the transition note system?">
+    Any grade configured as a transition or pre-school grade uses the propósito/DBA system. The determination is made at the grade level in the database. Regular grades (primaria and secondary) always use the standard percentage-based note model.
+  </Accordion>
+</AccordionGroup>

@@ -1,0 +1,306 @@
+---
+title: "Reference data: catalog and dropdown lookup endpoints"
+description: "Lookup endpoints returning dropdown values: identification types, process types, workdays, departments, municipalities, scholarship statuses, and periods."
+---
+
+Reference data endpoints return the static and semi-static catalog values used throughout the platform — identification types, school jornadas, Colombian departments and municipalities, scholarship statuses, academic periods, and more. These endpoints are typically called once on application startup or when building forms that require dropdown selections.
+
+<Info>
+  Most reference data endpoints require no authentication and return lightweight lists. The single exception is `GET /type_logro`, which requires a valid JWT bearer token. Call these endpoints early in your application lifecycle and cache the responses locally to avoid unnecessary round trips.
+</Info>
+
+---
+
+## GET /identification-types
+
+Returns all available identification document types used when registering students, teachers, and guardians (e.g., cédula de ciudadanía, tarjeta de identidad, cédula de extranjería).
+
+### Response
+
+<ResponseField name="code" type="string">
+  `"OK"` when types are found; `"USER001"` when none exist.
+</ResponseField>
+
+<ResponseField name="data" type="object[]">
+  <Expandable title="item properties">
+    <ResponseField name="id" type="number">
+      Primary key of the identification type.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      Short name of the document type, e.g. `"Cédula de ciudadanía"`.
+    </ResponseField>
+    <ResponseField name="description" type="string">
+      Longer description of when this document type applies.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url https://api.example.com/identification-types
+```
+
+</CodeGroup>
+
+---
+
+## GET /process-types
+
+Returns all configured process types. Process types classify administrative procedures within the platform (e.g., admission, transfer, graduation).
+
+### Response
+
+<ResponseField name="code" type="string">
+  `"OK"` when types are found; `"USER001"` when none exist.
+</ResponseField>
+
+<ResponseField name="data" type="object[]">
+  <Expandable title="item properties">
+    <ResponseField name="id" type="number">
+      Primary key of the process type. Maps to `id_proceso` in the database.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      Name of the process type.
+    </ResponseField>
+    <ResponseField name="description" type="string">
+      Status or additional description of the process type. Maps to the `estado` column.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url https://api.example.com/process-types
+```
+
+</CodeGroup>
+
+---
+
+## GET /workdays
+
+Returns all school day options (_jornadas_) available for assignment to institutions and sedes (e.g., mañana, tarde, nocturna).
+
+### Response
+
+<ResponseField name="code" type="string">
+  `"OK"` when workdays are found; `"USER001"` when none exist.
+</ResponseField>
+
+<ResponseField name="data" type="object[]">
+  <Expandable title="item properties">
+    <ResponseField name="id" type="number">
+      Primary key of the workday. Maps to `id_jornada` in the database.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      Display name, e.g. `"Mañana"`, `"Tarde"`, `"Nocturna"`.
+    </ResponseField>
+    <ResponseField name="description" type="string">
+      Additional description of the workday shift.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url https://api.example.com/workdays
+```
+
+</CodeGroup>
+
+---
+
+## GET /departaments
+
+Returns all Colombian departments. Use the returned `id` values to subsequently fetch municipalities for a given department via [`POST /municipalities/:departmentId`](#post-municipalitiesdepartmentid).
+
+<Note>
+  The path is `/departaments` (without the letter "e" in the second syllable) — this matches the route definition in the backend source code.
+</Note>
+
+### Response
+
+<ResponseField name="code" type="string">
+  `"OK"` when departments are found; `"USER001"` when none exist.
+</ResponseField>
+
+<ResponseField name="data" type="object[]">
+  <Expandable title="item properties">
+    <ResponseField name="id" type="number">
+      Primary key of the department. Maps to `id_departamento`.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      Department name, e.g. `"Atlántico"`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url https://api.example.com/departaments
+```
+
+</CodeGroup>
+
+---
+
+## POST /municipalities/:departmentId
+
+Returns all active municipalities (_municipios_) belonging to the specified department. Use the department IDs returned by [`GET /departaments`](#get-departaments).
+
+### Path parameters
+
+<ParamField path="departmentId" type="number" required>
+  Primary key of the department whose municipalities you want to retrieve.
+</ParamField>
+
+### Request body
+
+<ParamField body="idDepartament" type="number" required>
+  Primary key of the department. Should match the `:departmentId` path parameter.
+</ParamField>
+
+### Response
+
+<ResponseField name="data" type="object[]">
+  Each item is a raw `municipality` table row with `estado = 'Activo'`. Common fields include:
+  <Expandable title="item properties">
+    <ResponseField name="id_municipio" type="number">
+      Primary key of the municipality.
+    </ResponseField>
+    <ResponseField name="nombre" type="string">
+      Municipality name, e.g. `"Barranquilla"`.
+    </ResponseField>
+    <ResponseField name="fk_departamento" type="number">
+      Parent department ID.
+    </ResponseField>
+    <ResponseField name="estado" type="string">
+      Record status. Always `"Activo"` in this response.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/municipalities/8 \
+  --header 'Content-Type: application/json' \
+  --data '{ "idDepartament": 8 }'
+```
+
+</CodeGroup>
+
+---
+
+## GET /scholarships/status
+
+Returns all scholarship status options available for student assignment. These values populate the scholarship/beca dropdown when registering or updating a student record.
+
+### Response
+
+<ResponseField name="code" type="string">
+  `"OK"` when statuses are found; `"USER001"` when none exist.
+</ResponseField>
+
+<ResponseField name="data" type="object[]">
+  <Expandable title="item properties">
+    <ResponseField name="id_beca" type="number">
+      Primary key of the scholarship status record.
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      Status label, e.g. `"Becado"`, `"Media beca"`, `"Sin beca"`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url https://api.example.com/scholarships/status
+```
+
+</CodeGroup>
+
+---
+
+## GET /periods
+
+Returns all academic periods currently marked as active. Periods define the evaluation windows (bimestres, trimestres, etc.) used when recording and querying grades.
+
+### Response
+
+<ResponseField name="code" type="string">
+  `"OK"` when periods are found; `"USER001"` when none exist.
+</ResponseField>
+
+<ResponseField name="data" type="object[]">
+  Raw rows from the `period` table where `estado = 'Activo'`. Fields vary by installation but typically include:
+  <Expandable title="common item properties">
+    <ResponseField name="id_periodo" type="number">
+      Primary key of the period.
+    </ResponseField>
+    <ResponseField name="nombre_periodo" type="string">
+      Period name, e.g. `"Primer Periodo"`.
+    </ResponseField>
+    <ResponseField name="estado" type="string">
+      Always `"Activo"` in this response.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url https://api.example.com/periods
+```
+
+</CodeGroup>
+
+---
+
+## GET /type_logro
+
+Returns all achievement types (_tipos de logro_) configured for the platform. Achievement types categorize the qualitative competencies recorded in student observer reports and transition-grade evaluations. This endpoint requires authentication.
+
+<Note>
+  Unlike the other endpoints on this page, `GET /type_logro` requires a valid JWT bearer token.
+</Note>
+
+### Response
+
+<ResponseField name="code" type="string">
+  `"OK"` when types are found.
+</ResponseField>
+
+<ResponseField name="data" type="object[]">
+  Raw rows from the `type_logro` table. Common fields include:
+  <Expandable title="common item properties">
+    <ResponseField name="id_tipo_logro" type="number">
+      Primary key of the achievement type.
+    </ResponseField>
+    <ResponseField name="nombre" type="string">
+      Achievement type label, e.g. `"Cognitivo"`, `"Actitudinal"`, `"Procedimental"`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url https://api.example.com/type_logro \
+  --header 'token: Bearer <token>'
+```
+
+</CodeGroup>

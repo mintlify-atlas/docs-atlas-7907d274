@@ -1,0 +1,316 @@
+---
+title: "Authentication API: login, tokens, and password reset"
+description: "Log in with email and password, receive JWT access and refresh tokens, recover credentials, and update passwords for the Barranquilla Academic Backend."
+---
+
+The authentication endpoints handle session creation and credential management for all user roles in the Barranquilla Academic Backend. Successful login returns a short-lived access token (2 hours) and a long-lived refresh token (7 days), both signed with HS256. Pass the access token as a `token` header on every protected request.
+
+---
+
+## POST /auth/login
+
+Authenticates a user with their email address and password. On success the response contains JWTs and all profile fields needed to bootstrap the frontend session — including institution branding, role, and seat assignment.
+
+<Info>No authentication header is required for this endpoint.</Info>
+
+### Request body
+
+<ParamField body="email" type="string" required>
+  The user's login username (typically their email address, stored as `usuario` in the database).
+</ParamField>
+
+<ParamField body="infokey" type="string" required>
+  The user's plaintext password.
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `USER001` for wrong credentials, `ERROR` for unexpected failures.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Human-readable status message.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties" defaultOpen={true}>
+    <ResponseField name="accessToken" type="string">
+      JWT used to authenticate subsequent requests. Expires in 2 hours.
+    </ResponseField>
+    <ResponseField name="refreshToken" type="string">
+      JWT used to obtain a new access token. Expires in 7 days.
+    </ResponseField>
+    <ResponseField name="id" type="number">
+      Internal user ID (`id_usuario`).
+    </ResponseField>
+    <ResponseField name="name" type="string">
+      Full display name of the user.
+    </ResponseField>
+    <ResponseField name="email" type="string">
+      Email address on record.
+    </ResponseField>
+    <ResponseField name="rol" type="number">
+      Numeric role ID (`id_rol`).
+    </ResponseField>
+    <ResponseField name="name_rol" type="string">
+      Human-readable role name (e.g. `"Docente"`, `"Rector"`).
+    </ResponseField>
+    <ResponseField name="name_sede" type="string">
+      Name of the sede (campus) the user belongs to.
+    </ResponseField>
+    <ResponseField name="id_institucion" type="number">
+      Foreign key for the institution.
+    </ResponseField>
+    <ResponseField name="id_sede" type="number">
+      Foreign key for the sede.
+    </ResponseField>
+    <ResponseField name="nombre_institucion" type="string">
+      Full name of the institution.
+    </ResponseField>
+    <ResponseField name="color_principal" type="string">
+      Primary brand color (hex string) for UI theming.
+    </ResponseField>
+    <ResponseField name="color_secundario" type="string">
+      Secondary brand color (hex string) for UI theming.
+    </ResponseField>
+    <ResponseField name="link_logo" type="string">
+      URL of the institution's logo image.
+    </ResponseField>
+    <ResponseField name="id_docente" type="number">
+      Teacher record ID, if the user is a teacher; otherwise `null`.
+    </ResponseField>
+    <ResponseField name="id_estudiante" type="number">
+      Student record ID, if the user is a student; otherwise `null`.
+    </ResponseField>
+    <ResponseField name="id_persona" type="number">
+      Person record ID, used for password updates and access data lookups.
+    </ResponseField>
+    <ResponseField name="numero_identificacion" type="string">
+      National identification number of the person.
+    </ResponseField>
+    <ResponseField name="director" type="boolean">
+      Whether the teacher is a grade director.
+    </ResponseField>
+    <ResponseField name="grado_acargo" type="string">
+      The grade the teacher is responsible for, if `director` is true.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Error codes
+
+| Code | Meaning |
+|------|---------|
+| `USER001` | Email or password is incorrect. |
+| `ERROR` | An unexpected server-side error occurred. |
+
+### Examples
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/auth/login \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "email": "ana.garcia@colegio.edu.co",
+    "infokey": "MiContrasena123"
+  }'
+```
+
+```javascript JavaScript
+const response = await fetch('https://api.example.com/auth/login', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    email: 'ana.garcia@colegio.edu.co',
+    infokey: 'MiContrasena123'
+  })
+});
+const data = await response.json();
+```
+
+</CodeGroup>
+
+**Success response**
+
+```json 200
+{
+  "status": 200,
+  "code": "OK",
+  "message": "Usuario encontrado",
+  "data": {
+    "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "refreshToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+    "id": 42,
+    "name": "Ana García",
+    "email": "ana.garcia@colegio.edu.co",
+    "rol": 3,
+    "name_rol": "Docente",
+    "name_sede": "Sede Principal",
+    "id_institucion": 1,
+    "id_sede": 2,
+    "nombre_institucion": "Institución Educativa San José",
+    "color_principal": "#1A73E8",
+    "color_secundario": "#E8F0FE",
+    "link_logo": "https://nexusplataforma.com/storage/logos/1/logo.png",
+    "id_docente": 15,
+    "id_estudiante": null,
+    "id_persona": 38,
+    "numero_identificacion": "1234567890",
+    "director": true,
+    "grado_acargo": "5A"
+  }
+}
+```
+
+**Wrong credentials response**
+
+```json 200
+{
+  "status": 200,
+  "code": "USER001",
+  "message": "Usuario o contraseña incorrectos",
+  "data": {}
+}
+```
+
+---
+
+## POST /recoverypassword
+
+Looks up a user's account to support a password recovery flow. Matches on a combination of email, username, identification number, last name, and role. On success, returns a fresh access token pair along with the user ID and person ID so the client can immediately call `PATCH /user/:personaId` to set a new password.
+
+<Info>No authentication header is required for this endpoint.</Info>
+
+### Request body
+
+<ParamField body="email" type="string">
+  The user's registered email address.
+</ParamField>
+
+<ParamField body="username" type="string">
+  The user's login username.
+</ParamField>
+
+<ParamField body="identificationNumber" type="string">
+  The user's national identification number.
+</ParamField>
+
+<ParamField body="lastName" type="string">
+  The user's first last name (`primer_apellido`).
+</ParamField>
+
+<ParamField body="idRol" type="number" required>
+  The role ID to scope the search. Accepted values: `2`, `3`, `4`, `5`, `6`, `7`, `9`.
+</ParamField>
+
+<Note>
+  The service matches rows using two alternative conditions: either (`email` + `username` + `identificationNumber` + `idRol`) or (`lastName` + `identificationNumber` + `idRol`). Provide at least one complete set.
+</Note>
+
+### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` if no match is found or a server error occurs.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Human-readable status message.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties">
+    <ResponseField name="accessToken" type="string">
+      Short-lived JWT (2 h) to authorize the password update request.
+    </ResponseField>
+    <ResponseField name="refreshToken" type="string">
+      Long-lived JWT (7 d).
+    </ResponseField>
+    <ResponseField name="id_usuario" type="number">
+      Internal user ID.
+    </ResponseField>
+    <ResponseField name="id_persona" type="number">
+      Person record ID. Use this as the `personaId` path parameter in `PATCH /user/:personaId`.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+```bash
+curl --request POST \
+  --url https://api.example.com/recoverypassword \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "identificationNumber": "1234567890",
+    "lastName": "García",
+    "idRol": 3
+  }'
+```
+
+---
+
+## PATCH /user/:personaId
+
+Updates the password for the user identified by their person record ID. Requires a valid access token.
+
+### Path parameters
+
+<ParamField path="personaId" type="number" required>
+  The `id_persona` value returned by `/auth/login` or `/recoverypassword`.
+</ParamField>
+
+### Request body
+
+<ParamField body="contrasena" type="string" required>
+  The new plaintext password to store.
+</ParamField>
+
+### Headers
+
+<ParamField header="token" type="string" required>
+  Access token obtained from `/auth/login` or `/recoverypassword`.
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` if the user was not found or the update failed.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  `"Contraseña actualizada correctamente"` on success.
+</ResponseField>
+
+### Example
+
+```bash cURL
+curl --request PATCH \
+  --url https://api.example.com/user/38 \
+  --header 'Content-Type: application/json' \
+  --header 'token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' \
+  --data '{
+    "contrasena": "NuevaContrasena456"
+  }'
+```
+
+---
+
+## Using the token
+
+After login, store the `accessToken` and pass it as the `token` header on every protected request:
+
+```bash
+--header 'token: <accessToken>'
+```
+
+| Token | Lifespan | Purpose |
+|-------|----------|---------|
+| `accessToken` | 2 hours | Authenticates API requests via the `token` header |
+| `refreshToken` | 7 days | Reserved for obtaining a new access token when the current one expires |
+
+<Warning>
+  Both tokens are signed with HS256. Never expose the `JWT_SECRET` or `JWT_REFRESH_SECRET` environment variables in client-side code or logs.
+</Warning>

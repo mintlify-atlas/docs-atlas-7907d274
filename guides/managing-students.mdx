@@ -1,0 +1,145 @@
+---
+title: "Enroll and manage students: individual and bulk upload"
+description: "How to enroll students one at a time or in bulk via Excel, retrieve and update student records, and check scholarship and alert statuses."
+---
+
+Students in the Barranquilla Academic Backend have a person record, a user account, and a student profile that tracks scholarship status, PIAR documents, habeas data consent, and grade assignment. You can enroll students individually through the REST API or in bulk by uploading an Excel file. All endpoints require a Bearer token except where noted.
+
+<Tabs>
+  <Tab title="Individual enrollment">
+    <Steps>
+      <Step title="Register a single student">
+        `POST /students` creates the person, user account, and student record in one transaction. The student is also assigned to a grade (`fk_grade`) immediately.
+
+        ```bash
+        curl -X POST https://api.example.com/students \
+          -H "token: Bearer <token>" \
+          -H "Content-Type: application/json" \
+          -d '{
+            "first_name": "Valentina",
+            "second_name": "Sofía",
+            "first_lastname": "Ruiz",
+            "second_lastname": "Herrera",
+            "identification": "1098765432",
+            "identificationtype": 1,
+            "telephone": "3001112233",
+            "email": "valentina.ruiz@colegio.edu.co",
+            "password": "Temp5678!",
+            "sede": 3,
+            "workday": 1,
+            "gender": "Femenino",
+            "fecha_nacimiento": "2010-03-22",
+            "nui": "NUI-2024-001",
+            "per_id": "PER-001",
+            "fk_grade": 7,
+            "fk_beca": 2,
+            "photo_link": null,
+            "link_habeas": null,
+            "link_piar": "no",
+            "link_identificacion_validado": "no",
+            "periodo_ingreso": 1
+          }'
+        ```
+
+        The username is generated as `first_name.first_lastname` + last 3 digits of `identification` (e.g., `Valentina.Ruiz432`). Set `link_piar` to `"yes"` if a PIAR document has been uploaded; the backend will build the storage URL automatically.
+      </Step>
+    </Steps>
+  </Tab>
+  <Tab title="Bulk enrollment via Excel">
+    <Steps>
+      <Step title="Prepare the Excel file">
+        Create an `.xlsx` file where each row represents one student. Column headers must match the field names expected by the service (e.g., `first_name`, `first_lastname`, `identification`, `sede`, `fk_grade`, etc.). The backend processes the file in batches of 500 rows.
+      </Step>
+      <Step title="Upload the file">
+        `POST /upload/students/file` accepts the file under the `archivo` form field.
+
+        ```bash
+        curl -X POST https://api.example.com/upload/students/file \
+          -H "token: Bearer <token>" \
+          -F "archivo=@/path/to/students.xlsx"
+        ```
+
+        The response includes `data.errores`, an array of rows that failed to insert, so you can correct and re-upload only the failed records.
+
+        ```json
+        {
+          "status": 200,
+          "code": "OK",
+          "message": "Total de registros insertados: 248",
+          "data": {
+            "errores": []
+          }
+        }
+        ```
+      </Step>
+    </Steps>
+
+    <Warning>
+      The file upload limit is **20 MB**. Files larger than that are rejected before processing begins. For very large rosters, split the file into multiple uploads.
+    </Warning>
+  </Tab>
+</Tabs>
+
+## Retrieve student data
+
+<Steps>
+  <Step title="Get student profile">
+    `POST /student/data` returns the full student record including personal details, scholarship status, and linked documents.
+
+    ```bash
+    curl -X POST https://api.example.com/student/data \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{ "fk_student": 55 }'
+    ```
+  </Step>
+
+  <Step title="Update a student">
+    `PATCH /student/:studentId/person/:personId` updates both the student and person records. Include only the fields that need to change.
+
+    ```bash
+    curl -X PATCH https://api.example.com/student/55/person/102 \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "telephone": "3209988776",
+        "email": "valentina.nuevo@colegio.edu.co"
+      }'
+    ```
+  </Step>
+
+  <Step title="Get students in a grade">
+    `POST /student/grades` returns all students assigned to a given grade in a sede.
+
+    ```bash
+    curl -X POST https://api.example.com/student/grades \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "fk_grade": 7,
+        "fk_sede": 3
+      }'
+    ```
+  </Step>
+</Steps>
+
+## Scholarship status
+
+`GET /scholarships/status` returns the available scholarship categories (becas) that can be assigned to a student via the `fk_beca` field. No token is required for this lookup.
+
+```bash
+curl -X GET https://api.example.com/scholarships/status
+```
+
+<Note>
+  When `fk_beca` is `3` (scholarship student), an `academic_history` record is created automatically during enrollment to support tracking. When `fk_beca` is `1` (audit scholarship), an `audit_history` record is created instead.
+</Note>
+
+## Student alerts
+
+`GET /student/alerts` returns active alerts for the authenticated student user, such as missing documents or pending administrative steps.
+
+```bash
+curl -X GET https://api.example.com/student/alerts \
+  -H "token: Bearer <token>"
+```

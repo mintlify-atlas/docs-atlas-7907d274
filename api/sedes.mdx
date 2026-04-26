@@ -1,0 +1,286 @@
+---
+title: "Sedes API: register, update, and query school campuses"
+description: "Register campuses, retrieve sede details, update sede information, and list subjects offered at a given sede. All endpoints require a JWT bearer token."
+---
+
+Each institution in the Barranquilla Academic platform can have multiple physical campuses called _sedes_. A "Principal" sede is automatically created when the institution is registered. The endpoints on this page let you add additional secondary sedes to an existing institution, fetch their current data, update their properties, and list the subjects assigned to them. All endpoints require a valid JWT bearer token.
+
+---
+
+## POST /sede
+
+Registers one or more new secondary sedes under an existing institution in a single transaction. Each sede entry gets its own history snapshot automatically. The status is set to `"Activo"` by default; the `sede_tip` defaults to `"Secundaria"` unless explicitly overridden.
+
+<Info>
+  This endpoint runs inside a database transaction. If any sede in the array fails to insert, the entire batch is rolled back.
+</Info>
+
+### Request body
+
+<ParamField body="sedes" type="object[]" required>
+  Array of sede objects to create. Must contain at least one item.
+  <Expandable title="sede object properties">
+    <ParamField body="nombre_sede" type="string" required>
+      Name of the campus, e.g. `"Sede Norte"`.
+    </ParamField>
+    <ParamField body="direccion" type="string" required>
+      Street address of the campus.
+    </ParamField>
+    <ParamField body="telefono" type="string">
+      Contact phone number for this campus.
+    </ParamField>
+    <ParamField body="fk_jornada" type="number" required>
+      Workday ID assigned to this campus. Retrieve valid IDs from [`GET /workdays`](/api/reference-data#get-workdays).
+    </ParamField>
+    <ParamField body="fk_institucion" type="number" required>
+      Primary key of the parent institution.
+    </ParamField>
+    <ParamField body="sede_tip" type="string" default="Secundaria">
+      Campus type. Use `"Secundaria"` for standard branches. The value `"Principal"` is reserved for the main campus created during institution registration.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">
+  `"OK"` on success, `"ERROR"` on failure.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Human-readable result, e.g. `"Sedes registradas correctamente"`.
+</ResponseField>
+
+<ResponseField name="data" type="number">
+  Count of sedes successfully inserted.
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/sede \
+  --header 'token: Bearer <token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "sedes": [
+      {
+        "nombre_sede": "Sede Sur",
+        "direccion": "Cra 20 # 45-67",
+        "telefono": "6051112233",
+        "fk_jornada": 2,
+        "fk_institucion": 1,
+        "sede_tip": "Secundaria"
+      },
+      {
+        "nombre_sede": "Sede Centro",
+        "direccion": "Calle 30 # 10-05",
+        "telefono": "6054445566",
+        "fk_jornada": 1,
+        "fk_institucion": 1
+      }
+    ]
+  }'
+```
+
+</CodeGroup>
+
+---
+
+## POST /sede/data
+
+Returns the current data for a specific sede, filtered by both institution and sede ID. Only sedes in `"Activo"` status are returned.
+
+### Request body
+
+<ParamField body="idInstitution" type="number" required>
+  Primary key of the parent institution.
+</ParamField>
+
+<ParamField body="idSede" type="number" required>
+  Primary key of the sede to retrieve.
+</ParamField>
+
+### Response
+
+<ResponseField name="data" type="object[]">
+  <Expandable title="item properties">
+    <ResponseField name="nombre_sede" type="string">
+      Campus name.
+    </ResponseField>
+    <ResponseField name="direccion" type="string">
+      Street address.
+    </ResponseField>
+    <ResponseField name="telefono" type="string">
+      Contact phone number.
+    </ResponseField>
+    <ResponseField name="estado" type="string">
+      Status of the sede, e.g. `"Activo"`.
+    </ResponseField>
+    <ResponseField name="fk_jornada" type="number">
+      Workday ID linked to this sede.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/sede/data \
+  --header 'token: Bearer <token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "idInstitution": 1,
+    "idSede": 3
+  }'
+```
+
+</CodeGroup>
+
+---
+
+## PATCH /institution/:institutionId/sede/:sedeId
+
+Partially updates a sede record. Only the fields included in the request body are changed. The endpoint validates that the sede belongs to the given institution before applying any changes, and appends a history snapshot after every successful update.
+
+<Tip>
+  You can update any combination of the four available fields in a single request. Omit fields you do not want to change.
+</Tip>
+
+### Path parameters
+
+<ParamField path="institutionId" type="number" required>
+  Primary key of the parent institution.
+</ParamField>
+
+<ParamField path="sedeId" type="number" required>
+  Primary key of the sede to update.
+</ParamField>
+
+### Request body
+
+All fields are optional, but at least one must be provided.
+
+<ParamField body="name" type="string">
+  Updated campus name. Maps to the `nombre_sede` column.
+</ParamField>
+
+<ParamField body="address" type="string">
+  Updated street address. Maps to the `direccion` column.
+</ParamField>
+
+<ParamField body="phone" type="string">
+  Updated phone number. Maps to the `telefono` column.
+</ParamField>
+
+<ParamField body="workday" type="number">
+  Updated workday ID. Maps to the `fk_jornada` column. Retrieve valid IDs from [`GET /workdays`](/api/reference-data#get-workdays).
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">
+  `"OK"` on success, `"ERROR"` on failure.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Result description, e.g. `"Sede actualizada correctamente"`.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties">
+    <ResponseField name="success" type="boolean">
+      `true` when the sede was updated.
+    </ResponseField>
+    <ResponseField name="sedeId" type="number">
+      Primary key of the updated sede.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request PATCH \
+  --url https://api.example.com/institution/1/sede/3 \
+  --header 'token: Bearer <token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "phone": "6057778899",
+    "workday": 2
+  }'
+```
+
+</CodeGroup>
+
+---
+
+## POST /sedes/:id/subjects
+
+Returns all active subjects (asignaturas) offered at a given sede, filtered by workday. Each subject includes the names and IDs of the grades it is assigned to. A workday value of `3` returns subjects spanning both morning (`1`) and afternoon (`2`) jornadas.
+
+### Path parameters
+
+<ParamField path="id" type="number" required>
+  Primary key of the sede.
+</ParamField>
+
+### Request body
+
+<ParamField body="idSede" type="number" required>
+  Primary key of the sede. Should match the `:id` path parameter.
+</ParamField>
+
+<ParamField body="idWorkDay" type="number" required>
+  Workday filter. Pass `3` to include both morning and afternoon jornadas, or use the specific workday ID.
+</ParamField>
+
+### Response
+
+<ResponseField name="data" type="object[]">
+  <Expandable title="item properties">
+    <ResponseField name="id_asignatura" type="number">
+      Primary key of the subject.
+    </ResponseField>
+    <ResponseField name="nombre_asignatura" type="string">
+      Subject name, e.g. `"Matemáticas"`.
+    </ResponseField>
+    <ResponseField name="codigo_asignatura" type="string">
+      Internal subject code.
+    </ResponseField>
+    <ResponseField name="descripcion" type="string">
+      Subject description.
+    </ResponseField>
+    <ResponseField name="nombre_jornada" type="string">
+      Workday name associated with this subject.
+    </ResponseField>
+    <ResponseField name="grados" type="string">
+      Comma-separated list of grade+group labels where the subject is active, e.g. `"PrimeroA, PrimeroB"`.
+    </ResponseField>
+    <ResponseField name="ids_grados" type="string">
+      Comma-separated list of grade IDs corresponding to `grados`.
+    </ResponseField>
+    <ResponseField name="estado_grade_asignature" type="string">
+      Status of the grade–subject assignment, e.g. `"Activo"`.
+    </ResponseField>
+    <ResponseField name="fk_institucion_sede" type="number">
+      Sede ID this subject belongs to.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/sedes/3/subjects \
+  --header 'token: Bearer <token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "idSede": 3,
+    "idWorkDay": 1
+  }'
+```
+
+</CodeGroup>

@@ -1,0 +1,264 @@
+---
+title: "Guardians (acudientes) API: registration and lookup"
+description: "Register guardians, retrieve student and sede data for cupo reservations, and list students linked to a guardian in the Barranquilla Academic Backend."
+---
+
+Guardians (acudientes) are the parents or legal guardians responsible for students enrolled in the institution. The Guardians API handles registration, student selection, and data retrieval flows used for the cupo (enrollment slot) reservation and signature workflows. All endpoints require a valid JWT in the `token` request header.
+
+<Note>
+  Guardian registration atomically creates a `person` record, a `user` account (role 5), and a `guardian` record linked to a specific student. Identification and signature document URLs are derived automatically from the guardian's identification number.
+</Note>
+
+---
+
+## POST /guardian
+
+Register a new guardian and link them to an existing student.
+
+### Request headers
+
+<ParamField header="token" type="string" required>
+  JWT bearer token issued at login.
+</ParamField>
+
+### Request body
+
+<ParamField body="first_name" type="string" required>
+  Guardian's first given name.
+</ParamField>
+
+<ParamField body="second_name" type="string">
+  Guardian's second given name.
+</ParamField>
+
+<ParamField body="first_lastname" type="string" required>
+  Guardian's first surname.
+</ParamField>
+
+<ParamField body="second_lastname" type="string">
+  Guardian's second surname.
+</ParamField>
+
+<ParamField body="telephone" type="string">
+  Contact phone number.
+</ParamField>
+
+<ParamField body="email" type="string">
+  Email address.
+</ParamField>
+
+<ParamField body="identification" type="string" required>
+  National identification number. Used to derive both the username and the document storage path. Also used as the default login password.
+</ParamField>
+
+<ParamField body="identificationtype" type="integer" required>
+  FK to `type_identification`. Use `GET /identification-types` for valid values.
+</ParamField>
+
+<ParamField body="sede" type="integer" required>
+  FK to the sede the guardian is associated with.
+</ParamField>
+
+<ParamField body="fk_estudiante" type="integer" required>
+  `id_estudiante` of the student to link the guardian to.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  Initial password for the guardian's user account.
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">
+  `"OK"` on success, `"ERROR"` on failure.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Human-readable result (e.g. `"Acudiente registrado correctamente"`).
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  Populated on success.
+  <Expandable title="data fields">
+    <ResponseField name="id_acudiente" type="integer">Newly created guardian record ID.</ResponseField>
+    <ResponseField name="id_persona" type="integer">Newly created person record ID.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.example.com/guardian \
+  -H "token: <your_jwt>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "first_name": "Maria",
+    "second_name": "Elena",
+    "first_lastname": "Ramirez",
+    "second_lastname": "Castro",
+    "telephone": "3204567890",
+    "email": "maria.ramirez@example.com",
+    "identification": "22334455",
+    "identificationtype": 1,
+    "sede": 3,
+    "fk_estudiante": 305,
+    "password": "hashed_password_here"
+  }'
+```
+</CodeGroup>
+
+---
+
+## POST /guardian-reservations
+
+Retrieve the combined student, sede, institution, and guardian data needed to display and process a cupo (enrollment slot) reservation. This endpoint is used during the slot-booking workflow to confirm that the guardian–student relationship is valid before a signature is recorded.
+
+### Request headers
+
+<ParamField header="token" type="string" required>
+  JWT bearer token issued at login.
+</ParamField>
+
+### Request body
+
+<ParamField body="idPersonaGuardian" type="integer" required>
+  `id_persona` of the guardian (from the `person` table, not `id_acudiente`).
+</ParamField>
+
+<ParamField body="idEstudiante" type="integer" required>
+  `id_estudiante` of the student whose reservation data should be returned.
+</ParamField>
+
+### Response
+
+<ResponseField name="data" type="array">
+  Array of rows — one per active grade the student is currently enrolled in.
+  <Expandable title="data item">
+    <ResponseField name="id_acudiente" type="integer">Guardian record ID.</ResponseField>
+    <ResponseField name="link_firma" type="string">URL to the guardian's signature file.</ResponseField>
+    <ResponseField name="Pnombre_estudiante" type="string">Student first name.</ResponseField>
+    <ResponseField name="Snombre_estudiante" type="string">Student second name.</ResponseField>
+    <ResponseField name="Papellido_estudiante" type="string">Student first surname.</ResponseField>
+    <ResponseField name="Sapellido_estudiante" type="string">Student second surname.</ResponseField>
+    <ResponseField name="identificacion_estudiante" type="string">Student national ID.</ResponseField>
+    <ResponseField name="t_identificacion_estudiante" type="integer">Student ID type FK.</ResponseField>
+    <ResponseField name="nombre_identi_estudiante" type="string">Student ID type name.</ResponseField>
+    <ResponseField name="genero" type="string">Student gender.</ResponseField>
+    <ResponseField name="fecha_nacimiento" type="string">Student date of birth.</ResponseField>
+    <ResponseField name="telefono" type="string">Student phone number.</ResponseField>
+    <ResponseField name="correo" type="string">Student email address.</ResponseField>
+    <ResponseField name="fk_sede" type="integer">Student sede FK.</ResponseField>
+    <ResponseField name="nombre_sede" type="string">Sede name.</ResponseField>
+    <ResponseField name="id_institucion" type="integer">Institution ID.</ResponseField>
+    <ResponseField name="nombre_institucion" type="string">Institution name.</ResponseField>
+    <ResponseField name="fk_jornada" type="integer">Workday FK.</ResponseField>
+    <ResponseField name="nombre_jornada" type="string">Workday name.</ResponseField>
+    <ResponseField name="id_grado" type="integer">Grade ID.</ResponseField>
+    <ResponseField name="nombre_grado" type="string">Grade name.</ResponseField>
+    <ResponseField name="primero_nombre" type="string">Guardian first name.</ResponseField>
+    <ResponseField name="segundo_nombre" type="string">Guardian second name.</ResponseField>
+    <ResponseField name="primer_apellido" type="string">Guardian first surname.</ResponseField>
+    <ResponseField name="segundo_apellido" type="string">Guardian second surname.</ResponseField>
+    <ResponseField name="numero_identificacion" type="string">Guardian national ID.</ResponseField>
+    <ResponseField name="telefono_acudiente" type="string">Guardian phone number.</ResponseField>
+    <ResponseField name="correo_acudiente" type="string">Guardian email address.</ResponseField>
+    <ResponseField name="fk_tipo_identificacion" type="integer">Guardian ID type FK.</ResponseField>
+    <ResponseField name="Nombre" type="string">Guardian ID type name.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.example.com/guardian-reservations \
+  -H "token: <your_jwt>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "idPersonaGuardian": 88,
+    "idEstudiante": 305
+  }'
+```
+</CodeGroup>
+
+---
+
+## POST /guardian-student
+
+Retrieve the list of active students linked to a guardian. Used to let a guardian select which of their students they want to act on before proceeding with a reservation.
+
+### Request headers
+
+<ParamField header="token" type="string" required>
+  JWT bearer token issued at login.
+</ParamField>
+
+### Request body
+
+<ParamField body="idPersonaGuardian" type="integer" required>
+  `id_persona` of the guardian.
+</ParamField>
+
+### Response
+
+<ResponseField name="data" type="array">
+  <Expandable title="data item">
+    <ResponseField name="id_estudiante" type="integer">Student record ID.</ResponseField>
+    <ResponseField name="concat_ws" type="string">
+      Full student name (space-joined first name, second name, first surname, second surname).
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.example.com/guardian-student \
+  -H "token: <your_jwt>" \
+  -H "Content-Type: application/json" \
+  -d '{ "idPersonaGuardian": 88 }'
+```
+</CodeGroup>
+
+---
+
+## POST /values/student/guardian
+
+Look up a student by their national identification number and institution, returning the data needed for a guardian to sign and confirm the student's enrollment. Typically called as the first step in the guardian signature flow.
+
+### Request headers
+
+<ParamField header="token" type="string" required>
+  JWT bearer token issued at login.
+</ParamField>
+
+### Request body
+
+<ParamField body="numero_identificacion_estu" type="string" required>
+  The student's national identification number.
+</ParamField>
+
+<ParamField body="fk_institucion" type="integer" required>
+  Institution ID to scope the lookup (prevents cross-institution data leaks).
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">`"OK"` on success, `"ERROR"` on failure.</ResponseField>
+<ResponseField name="message" type="string">Result message.</ResponseField>
+<ResponseField name="data.slotIds" type="array">
+  Matching student records.
+  <Expandable title="slotIds item">
+    <ResponseField name="id_estudiante" type="integer">Student record ID.</ResponseField>
+    <ResponseField name="nombre" type="string">Full student name.</ResponseField>
+    <ResponseField name="fk_sede" type="integer">Student sede FK.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.example.com/values/student/guardian \
+  -H "token: <your_jwt>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "numero_identificacion_estu": "1085001234",
+    "fk_institucion": 2
+  }'
+```
+</CodeGroup>

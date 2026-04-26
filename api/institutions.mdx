@@ -1,0 +1,535 @@
+---
+title: "Institutions API: register and manage Colombian schools"
+description: "Register schools, update institution details, retrieve sedes, list enrolled students and teachers, and query grading scales — JWT required."
+---
+
+The Institutions API covers the full lifecycle of a school record in the Barranquilla Academic platform. Use these endpoints to create an institution together with its initial sedes in a single atomic transaction, keep institution metadata up to date, and pull lists of the students, teachers, and grading scales that belong to each institution. Every endpoint on this page requires a valid JWT bearer token.
+
+---
+
+## POST /institutions
+
+Register a new institution and its initial sedes in one transaction. A "Principal" sede is always created automatically from the institution's own name, address, and workday. Additional secondary sedes can be supplied in the optional `sede` array. The logo URL is derived automatically from the `nit` field (`https://nexusplataforma.com/storage/instituciones/{nit}/{nit}.png`).
+
+<Info>
+  This endpoint runs inside a database transaction. If any step fails — including sede creation or evaluation scale insertion — the entire operation is rolled back and an error is returned.
+</Info>
+
+### Request body
+
+<ParamField body="name" type="string" required>
+  Official name of the institution.
+</ParamField>
+
+<ParamField body="nit" type="string" required>
+  Tax identification number (NIT) of the institution. Also determines the logo URL path.
+</ParamField>
+
+<ParamField body="municipality" type="number" required>
+  ID of the municipality where the institution is located. Retrieve valid IDs from [`POST /municipalities/:departmentId`](/api/reference-data#post-municipalitiesdepartmentid).
+</ParamField>
+
+<ParamField body="slogan" type="string">
+  Institutional slogan displayed on reports and the dashboard.
+</ParamField>
+
+<ParamField body="address" type="string" required>
+  Street address of the main campus.
+</ParamField>
+
+<ParamField body="email" type="string" required>
+  Contact email address.
+</ParamField>
+
+<ParamField body="phone" type="string" required>
+  Contact phone number.
+</ParamField>
+
+<ParamField body="principalName" type="string" required>
+  Full name of the rector (principal/director).
+</ParamField>
+
+<ParamField body="coordinadorName" type="string" required>
+  Full name of the academic coordinator.
+</ParamField>
+
+<ParamField body="mainColor" type="string" required>
+  Primary brand color in hex format, e.g. `"#1A73E8"`. Stored as `color_principal`.
+</ParamField>
+
+<ParamField body="secondaryColor" type="string" required>
+  Secondary brand color in hex format, e.g. `"#FBBC04"`. Stored as `color_secundario`.
+</ParamField>
+
+<ParamField body="workday" type="number" required>
+  ID of the default school day (jornada). Retrieve valid IDs from [`GET /workdays`](/api/reference-data#get-workdays).
+</ParamField>
+
+<ParamField body="codDane" type="string" required>
+  Official DANE code assigned to the institution by the Colombian government.
+</ParamField>
+
+<ParamField body="signaturePrincipal" type="string">
+  URL of the rector's signature image. Stored as `link_firma`.
+</ParamField>
+
+<ParamField body="sistema_evaluacion" type="object" required>
+  Evaluation system configuration.
+  <Expandable title="properties">
+    <ParamField body="politica_promocion" type="number" required>
+      Minimum grade threshold required for student promotion (umbral).
+    </ParamField>
+    <ParamField body="escala_desempeno" type="object[]" required>
+      Array of performance scale ranges. Must contain at least one item.
+      <Expandable title="properties">
+        <ParamField body="escala" type="string" required>
+          Performance level label, e.g. `"Bajo"`, `"Básico"`, `"Alto"`, `"Superior"`.
+        </ParamField>
+        <ParamField body="desde" type="number" required>
+          Lower bound of the range (inclusive).
+        </ParamField>
+        <ParamField body="hasta" type="number" required>
+          Upper bound of the range (inclusive).
+        </ParamField>
+      </Expandable>
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="sede" type="object[]">
+  Optional list of secondary sedes to create alongside the principal. Invalid entries (empty name, empty address, or non-integer workday) are silently skipped.
+  <Expandable title="sede object properties">
+    <ParamField body="name_sede" type="string" required>
+      Name of the secondary sede.
+    </ParamField>
+    <ParamField body="adress" type="string" required>
+      Street address of the secondary sede.
+    </ParamField>
+    <ParamField body="phone" type="string">
+      Phone number for the secondary sede.
+    </ParamField>
+    <ParamField body="jornada" type="number" required>
+      Workday ID for the secondary sede.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Response
+
+<ResponseField name="status" type="number">
+  HTTP-equivalent status code. `200` on success.
+</ResponseField>
+
+<ResponseField name="code" type="string">
+  `"OK"` on success, `"ERROR"` on failure.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Human-readable result message.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties">
+    <ResponseField name="success" type="boolean">
+      `true` when the institution and all sedes were created.
+    </ResponseField>
+    <ResponseField name="institutionId" type="number">
+      Auto-generated primary key of the new institution record.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/institutions \
+  --header 'token: Bearer <token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "name": "Colegio Distrital La Esperanza",
+    "nit": "900123456",
+    "municipality": 3,
+    "slogan": "Formando el futuro",
+    "address": "Cra 45 # 30-12",
+    "email": "info@laesperanza.edu.co",
+    "phone": "6051234567",
+    "principalName": "Carlos Martínez López",
+    "coordinadorName": "Ana Rodríguez Pérez",
+    "mainColor": "#1A73E8",
+    "secondaryColor": "#FBBC04",
+    "workday": 1,
+    "codDane": "108001000123",
+    "signaturePrincipal": "https://cdn.example.com/firma.png",
+    "sistema_evaluacion": {
+      "politica_promocion": 3.0,
+      "escala_desempeno": [
+        { "escala": "Bajo",     "desde": 1.0, "hasta": 2.9 },
+        { "escala": "Básico",   "desde": 3.0, "hasta": 3.9 },
+        { "escala": "Alto",     "desde": 4.0, "hasta": 4.5 },
+        { "escala": "Superior", "desde": 4.6, "hasta": 5.0 }
+      ]
+    },
+    "sede": [
+      {
+        "name_sede": "Sede Norte",
+        "adress": "Cra 50 # 12-40",
+        "phone": "6057654321",
+        "jornada": 2
+      }
+    ]
+  }'
+```
+
+</CodeGroup>
+
+---
+
+## GET /institution
+
+Returns a list of all active institutions. This endpoint is restricted to global administrators and returns only `id_institution` and `nombre_institution` for each record.
+
+### Response
+
+<ResponseField name="code" type="string">
+  `"OK"` when institutions are found; `"USER001"` when none exist.
+</ResponseField>
+
+<ResponseField name="data" type="object[]">
+  <Expandable title="item properties">
+    <ResponseField name="id_institution" type="number">
+      Primary key of the institution.
+    </ResponseField>
+    <ResponseField name="nombre_institution" type="string">
+      Name of the institution.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request GET \
+  --url https://api.example.com/institution \
+  --header 'token: Bearer <token>'
+```
+
+</CodeGroup>
+
+---
+
+## POST /institution/data
+
+Retrieves full profile data for a specific institution, including its evaluation system scales. All active evaluation scale rows are returned as separate items in the result set — the institution fields repeat on each row.
+
+### Request body
+
+<ParamField body="idInstitution" type="number" required>
+  Primary key of the institution to query.
+</ParamField>
+
+### Response
+
+<ResponseField name="data" type="object[]">
+  Each array item contains institution fields joined with one evaluation scale row.
+  <Expandable title="item properties">
+    <ResponseField name="nombre_institucion" type="string">Institution name.</ResponseField>
+    <ResponseField name="direccion" type="string">Street address.</ResponseField>
+    <ResponseField name="eslogan" type="string">Institutional slogan.</ResponseField>
+    <ResponseField name="telefono" type="string">Phone number.</ResponseField>
+    <ResponseField name="fk_jornada" type="number">Workday ID.</ResponseField>
+    <ResponseField name="color_principal" type="string">Primary brand color (hex).</ResponseField>
+    <ResponseField name="color_secundario" type="string">Secondary brand color (hex).</ResponseField>
+    <ResponseField name="correo" type="string">Contact email.</ResponseField>
+    <ResponseField name="coordinador" type="string">Coordinator name.</ResponseField>
+    <ResponseField name="director" type="string">Rector name.</ResponseField>
+    <ResponseField name="link_firma" type="string">URL of the rector's signature image.</ResponseField>
+    <ResponseField name="link_logo" type="string">URL of the institution's logo image.</ResponseField>
+    <ResponseField name="cod_dane" type="string">DANE government code.</ResponseField>
+    <ResponseField name="estado" type="string">Record status, e.g. `"Activo"`.</ResponseField>
+    <ResponseField name="umbral" type="number">Minimum promotion grade threshold.</ResponseField>
+    <ResponseField name="nit" type="string">NIT tax identifier.</ResponseField>
+    <ResponseField name="id_sistema_evaluacion" type="number">Evaluation scale row ID.</ResponseField>
+    <ResponseField name="escala" type="string">Performance level label for this scale row.</ResponseField>
+    <ResponseField name="desde" type="number">Lower bound of this scale range.</ResponseField>
+    <ResponseField name="hasta" type="number">Upper bound of this scale range.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/institution/data \
+  --header 'token: Bearer <token>' \
+  --header 'Content-Type: application/json' \
+  --data '{ "idInstitution": 1 }'
+```
+
+</CodeGroup>
+
+---
+
+## PATCH /institution/:id
+
+Partially updates an institution record. Only the fields provided in the request body are changed; all others remain untouched. After updating the institution row, the API also syncs the linked "Principal" sede and appends a snapshot to the history tables. If `escala_evaluacion` is provided, the referenced evaluation scale ranges are updated as well.
+
+### Path parameters
+
+<ParamField path="id" type="number" required>
+  Primary key of the institution to update.
+</ParamField>
+
+### Request body
+
+All fields are optional. At least one field must be supplied.
+
+<ParamField body="name" type="string">Updated institution name.</ParamField>
+<ParamField body="slogan" type="string">Updated slogan.</ParamField>
+<ParamField body="address" type="string">Updated street address.</ParamField>
+<ParamField body="email" type="string">Updated contact email.</ParamField>
+<ParamField body="phone" type="string">Updated phone number.</ParamField>
+<ParamField body="principalName" type="string">Updated rector name.</ParamField>
+<ParamField body="coordinadorName" type="string">Updated coordinator name.</ParamField>
+<ParamField body="logo" type="string">Updated logo URL (`link_logo`).</ParamField>
+<ParamField body="mainColor" type="string">Updated primary brand color.</ParamField>
+<ParamField body="secondaryColor" type="string">Updated secondary brand color.</ParamField>
+<ParamField body="workday" type="number">Updated workday ID.</ParamField>
+<ParamField body="codDane" type="string">Updated DANE code.</ParamField>
+<ParamField body="signaturePrincipal" type="string">Updated rector signature URL.</ParamField>
+<ParamField body="umbral" type="number">Updated promotion threshold.</ParamField>
+<ParamField body="nit" type="string">Updated NIT.</ParamField>
+
+<ParamField body="escala_evaluacion" type="object[]">
+  Evaluation scale rows to update. Each item must reference an existing `id_sistema_evaluacion` that belongs to this institution.
+  <Expandable title="properties">
+    <ParamField body="id_evaluacion" type="number" required>Primary key of the evaluation scale row.</ParamField>
+    <ParamField body="desde" type="number" required>New lower bound.</ParamField>
+    <ParamField body="hasta" type="number" required>New upper bound.</ParamField>
+  </Expandable>
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">`"OK"` on success, `"ERROR"` on failure.</ResponseField>
+<ResponseField name="message" type="string">Result description.</ResponseField>
+<ResponseField name="data" type="object">
+  <Expandable title="properties">
+    <ResponseField name="success" type="boolean">Whether the update succeeded.</ResponseField>
+    <ResponseField name="institutionId" type="string">The updated institution's ID.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request PATCH \
+  --url https://api.example.com/institution/1 \
+  --header 'token: Bearer <token>' \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "phone": "6059998888",
+    "mainColor": "#0D47A1",
+    "escala_evaluacion": [
+      { "id_evaluacion": 3, "desde": 4.0, "hasta": 4.6 }
+    ]
+  }'
+```
+
+</CodeGroup>
+
+---
+
+## POST /institutionS/:sedeId
+
+Returns the list of active sedes that belong to the institution identified by the body parameter `idInstitution`. The `:sedeId` path parameter is present in the route but the filtering is done by the `idInstitution` body field.
+
+<Note>
+  The path parameter `:sedeId` is declared in the route but the query uses `body.idInstitution`. Pass the institution ID in the request body.
+</Note>
+
+### Path parameters
+
+<ParamField path="sedeId" type="number" required>
+  Route placeholder (not used for filtering — see request body).
+</ParamField>
+
+### Request body
+
+<ParamField body="idInstitution" type="number" required>
+  Primary key of the institution whose sedes you want to retrieve.
+</ParamField>
+
+### Response
+
+<ResponseField name="data" type="object[]">
+  <Expandable title="item properties">
+    <ResponseField name="id_sede" type="number">Primary key of the sede.</ResponseField>
+    <ResponseField name="nombre_sede" type="string">Name of the sede.</ResponseField>
+    <ResponseField name="fk_institucion" type="number">Parent institution ID.</ResponseField>
+    <ResponseField name="nombre_jornada" type="string">Name of the workday, e.g. `"Mañana"`.</ResponseField>
+    <ResponseField name="id_jornada" type="number">Workday ID.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/institutionS/0 \
+  --header 'token: Bearer <token>' \
+  --header 'Content-Type: application/json' \
+  --data '{ "idInstitution": 1 }'
+```
+
+</CodeGroup>
+
+---
+
+## POST /institution/students
+
+Returns all students enrolled in any sede of the given institution, ordered by last name. Includes grade, group, workday, and scholarship status for each student.
+
+### Request body
+
+<ParamField body="institucion" type="number" required>
+  Primary key of the institution.
+</ParamField>
+
+### Response
+
+<ResponseField name="data" type="object[]">
+  <Expandable title="item properties">
+    <ResponseField name="id_estudiante" type="number">Student primary key.</ResponseField>
+    <ResponseField name="nombre" type="string">Full name (first + second name + surnames).</ResponseField>
+    <ResponseField name="numero_identificacion" type="string">Student identification number.</ResponseField>
+    <ResponseField name="id_sede" type="number">Sede where the student is registered.</ResponseField>
+    <ResponseField name="nombre_sede" type="string">Sede name.</ResponseField>
+    <ResponseField name="id_grado" type="number">Grade primary key.</ResponseField>
+    <ResponseField name="nombre_grado" type="string">Grade name, e.g. `"Primero"`.</ResponseField>
+    <ResponseField name="grupo" type="string">Group/section identifier.</ResponseField>
+    <ResponseField name="nombre_jornada" type="string">Sede workday name.</ResponseField>
+    <ResponseField name="nombre_jornada_estudiante" type="string">Student's assigned workday name.</ResponseField>
+    <ResponseField name="status_beca" type="string">Scholarship status label.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/institution/students \
+  --header 'token: Bearer <token>' \
+  --header 'Content-Type: application/json' \
+  --data '{ "institucion": 1 }'
+```
+
+</CodeGroup>
+
+---
+
+## POST /institution/teachers
+
+Returns all active teachers assigned to any sede of the given institution, grouped by teacher. For each teacher the response aggregates the grades, groups, and subjects they teach into comma-separated strings.
+
+### Request body
+
+<ParamField body="institucion" type="number" required>
+  Primary key of the institution.
+</ParamField>
+
+### Response
+
+<ResponseField name="data" type="object[]">
+  <Expandable title="item properties">
+    <ResponseField name="id_docente" type="number">Teacher primary key.</ResponseField>
+    <ResponseField name="nombre_docente" type="string">Full name of the teacher.</ResponseField>
+    <ResponseField name="id_sede" type="number">Sede primary key.</ResponseField>
+    <ResponseField name="nombre_sede" type="string">Sede name.</ResponseField>
+    <ResponseField name="nombre_jornada" type="string">Workday name.</ResponseField>
+    <ResponseField name="estado" type="string">Teacher status, e.g. `"Activo"`.</ResponseField>
+    <ResponseField name="grados" type="string">Comma-separated list of grade names.</ResponseField>
+    <ResponseField name="grupos" type="string">Comma-separated list of group identifiers.</ResponseField>
+    <ResponseField name="grado_grupo" type="string">Comma-separated `"Grade Group"` pairs.</ResponseField>
+    <ResponseField name="asignaturas" type="string">Comma-separated list of subjects taught.</ResponseField>
+    <ResponseField name="director_of_grade" type="string">Groups where this teacher acts as homeroom director.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/institution/teachers \
+  --header 'token: Bearer <token>' \
+  --header 'Content-Type: application/json' \
+  --data '{ "institucion": 1 }'
+```
+
+</CodeGroup>
+
+---
+
+## POST /institutions/:institutionId/scales
+
+Returns the active grading scale (evaluation system) configured for the institution. Each item represents one performance band.
+
+### Path parameters
+
+<ParamField path="institutionId" type="number" required>
+  Primary key of the institution.
+</ParamField>
+
+### Response
+
+<ResponseField name="data" type="object[]">
+  <Expandable title="item properties">
+    <ResponseField name="escala" type="string">Performance level label, e.g. `"Superior"`.</ResponseField>
+    <ResponseField name="desde" type="number">Lower bound of the range.</ResponseField>
+    <ResponseField name="hasta" type="number">Upper bound of the range.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/institutions/1/scales \
+  --header 'token: Bearer <token>'
+```
+
+</CodeGroup>
+
+---
+
+## POST /institucion/teacher
+
+Resolves the parent institution for a given sede. Given a sede ID, returns the `id_institucion` of the institution that sede belongs to. Useful for navigating from a teacher's sede context back to the institution level.
+
+### Request body
+
+<ParamField body="idSede" type="number" required>
+  Primary key of the sede.
+</ParamField>
+
+### Response
+
+<ResponseField name="data" type="object[]">
+  <Expandable title="item properties">
+    <ResponseField name="id_institucion" type="number">
+      Primary key of the institution that owns the given sede.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/institucion/teacher \
+  --header 'token: Bearer <token>' \
+  --header 'Content-Type: application/json' \
+  --data '{ "idSede": 3 }'
+```
+
+</CodeGroup>

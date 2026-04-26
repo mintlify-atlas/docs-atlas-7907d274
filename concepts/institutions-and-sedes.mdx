@@ -1,0 +1,167 @@
+---
+title: "Institutions and sedes: the school hierarchy explained"
+description: "Learn how the two-level institution and sede hierarchy organizes all entities — teachers, students, grades, and subjects — in the Academic Backend."
+---
+
+Every school in the Academic Backend is modeled as an **institution** (institución) that owns one or more **sedes** (campuses or branches). Teachers, students, grades, and subjects are always tied to a specific sede — never directly to the institution. This two-level design lets a single school system manage multiple physical locations while sharing branding and configuration at the institution level.
+
+## The institution–sede hierarchy
+
+An institution represents the legal and administrative entity: the school itself. A sede represents a physical campus that operates under that institution. When you register an institution, the API automatically creates a **principal** sede using the institution's own name and address. You can then add additional sedes separately.
+
+<Info>
+  All academic data — grades, subjects, teachers, and students — is attached to a **sede**, not to the institution directly. The institution level stores identity, branding, and evaluation policy.
+</Info>
+
+The full hierarchy from institution down to people looks like this:
+
+```
+Institution
+└── Sede (campus)
+    ├── Grades (grados)
+    │   └── Subjects (asignaturas)
+    │       └── Notes (notas / calificaciones)
+    ├── Teachers (docentes)
+    └── Students (estudiantes)
+```
+
+## Data at the institution level
+
+The institution record holds school-wide configuration:
+
+| Field | Description |
+|---|---|
+| `nombre_institucion` | Official school name |
+| `eslogan` | School motto |
+| `cod_dane` | DANE code (Colombian government identifier) |
+| `nit` | Tax identification number |
+| `director` / `coordinador` | Principal and coordinator names |
+| `color_principal` | Primary hex color used for UI theming |
+| `color_secundario` | Secondary hex color used for UI theming |
+| `link_logo` | URL to the institution's logo image |
+| `link_firma` | URL to the principal's signature image |
+| `umbral` | Promotion threshold (passing policy) |
+| `escala_desempeno` | Array of grading scale bands (e.g. Bajo, Básico, Alto, Superior) |
+
+<Note>
+  The `color_principal`, `color_secundario`, and `link_logo` fields are returned in the login response. Client applications use these values to theme the UI automatically per institution without additional configuration.
+</Note>
+
+## Data at the sede level
+
+Each sede record tracks location and operational details:
+
+| Field | Description |
+|---|---|
+| `nombre_sede` | Campus name |
+| `direccion` | Physical address |
+| `telefono` | Contact number |
+| `fk_jornada` | Workday (jornada) — morning, afternoon, etc. |
+| `fk_institucion` | Foreign key back to the parent institution |
+| `sede_tip` | `"Principal"` for the primary campus, `"Secundaria"` for branches |
+
+## Relevant API endpoints
+
+### Create an institution with its sedes
+
+`POST /institutions` creates the institution, its evaluation system, an institution history snapshot, and one or more sedes — all in a single database transaction.
+
+```bash
+curl -X POST https://your-api-host/institutions \
+  -H "token: Bearer <access-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name": "Colegio Los Pinos",
+    "slogan": "Educando con valores",
+    "address": "Calle 12 # 34-56, Barranquilla",
+    "email": "rector@lospinos.edu.co",
+    "phone": "3001234567",
+    "principalName": "Carlos Pérez",
+    "coordinadorName": "María González",
+    "municipality": 8001,
+    "workday": 1,
+    "codDane": "108001000123",
+    "nit": "900123456",
+    "mainColor": "#1A3C8B",
+    "secondaryColor": "#F5A623",
+    "signaturePrincipal": "https://...",
+    "sede": [
+      {
+        "name_sede": "Sede Norte",
+        "adress": "Carrera 5 # 10-20",
+        "phone": "3007654321",
+        "jornada": 2
+      }
+    ],
+    "sistema_evaluacion": {
+      "politica_promocion": "Promoción automática con logros",
+      "escala_desempeno": [
+        { "escala": "Bajo", "desde": 1.0, "hasta": 2.9 },
+        { "escala": "Básico", "desde": 3.0, "hasta": 3.9 },
+        { "escala": "Alto", "desde": 4.0, "hasta": 4.5 },
+        { "escala": "Superior", "desde": 4.6, "hasta": 5.0 }
+      ]
+    }
+  }'
+```
+
+If you include a `sede` array, those campuses are created as secondary sedes. The institution's own address is always registered as the principal sede automatically.
+
+### Add a sede to an existing institution
+
+`POST /sede` adds a new campus to an already-registered institution.
+
+```bash
+curl -X POST https://your-api-host/sede \
+  -H "token: Bearer <access-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "name_sede": "Sede Sur",
+    "adress": "Avenida 20 # 45-67",
+    "phone": "3009876543",
+    "jornada": 1,
+    "fk_institucion": 12
+  }'
+```
+
+### Update an institution
+
+`PATCH /institution/:id` updates institution-level fields such as the principal's name, contact details, or branding colors.
+
+```bash
+curl -X PATCH https://your-api-host/institution/12 \
+  -H "token: Bearer <access-token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "color_principal": "#2B5EA7",
+    "director": "Luis Fernández"
+  }'
+```
+
+### Update a sede
+
+`PATCH /institution/:institutionId/sede/:sedeId` updates a specific campus record.
+
+### Retrieve institution and sede data
+
+| Endpoint | Description |
+|---|---|
+| `GET /institution` | List all institutions (global admin only) |
+| `POST /institution/data` | Get data for a specific institution |
+| `POST /sede/data` | Get data for a specific sede |
+| `POST /institutionS/:sedeId` | Get sede details by sede ID |
+
+<AccordionGroup>
+  <Accordion title="What is the difference between a sede and a workday (jornada)?">
+    A sede is a physical location. A workday (jornada) defines the time schedule — for example, morning (mañana) or afternoon (tarde). Each sede is linked to a jornada, and teachers and students are assigned within that combination. Use `GET /workdays` to retrieve available jornada options.
+  </Accordion>
+  <Accordion title="Can a teacher work in more than one sede?">
+    Yes. A teacher can be assigned to multiple sedes. Use `POST /teacher/sede/new` to add an additional sede assignment to an existing teacher.
+  </Accordion>
+  <Accordion title="What happens if I don't include a sede array in POST /institutions?">
+    The API still creates a sede automatically using the institution's own name, address, phone, and workday — tagged as `"Principal"`. You can add more sedes later with `POST /sede`.
+  </Accordion>
+  <Accordion title="How do I retrieve the grading scale for an institution?">
+    Call `POST /institutions/:institutionId/scales`. This returns the `escala_desempeno` bands registered during institution creation.
+  </Accordion>
+</AccordionGroup>

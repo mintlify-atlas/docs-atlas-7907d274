@@ -1,0 +1,426 @@
+---
+title: "File uploads API: documents, signatures, and Excel import"
+description: "Upload student documents, contract files, and base64-encoded signatures or photos to named storage folders in the Barranquilla Academic Backend."
+---
+
+The file upload endpoints let you store documents, photos, and signatures associated with students, guardians, institutions, and observer records. All binary uploads use `multipart/form-data` and are processed through `express-fileupload`, which buffers incoming files to `/tmp/` before the service layer writes them to permanent storage. The base64 endpoint accepts a JSON body instead and is used for signature pads and camera captures on low-bandwidth connections.
+
+<Warning>
+  All uploaded files are buffered to `/tmp/` during processing. Ensure the server has sufficient temporary disk space for files up to 20 MB.
+</Warning>
+
+<Note>
+  The global file size limit is **20 MB** per file, enforced by `express-fileupload` with `abortOnLimit: true`. Requests that exceed this limit are rejected before reaching the controller.
+</Note>
+
+---
+
+## Allowed folders
+
+All four upload endpoints share the same folder whitelist. Requests referencing any other value for `:folder` are rejected with code `ERROR`.
+
+| Value | Purpose |
+|---|---|
+| `estudiantes` | Student documents |
+| `acudientes` | Guardian documents |
+| `contratos` | Enrollment contracts |
+| `fotosEstudiantes` | Student profile photos |
+| `instituciones` | Institution assets |
+| `observador` | Observer / disciplinary attachments |
+
+---
+
+## POST /upload/:folder
+
+Uploads one or more files to the specified folder, scoped by the student or entity identification number. Multiple form fields are supported in a single request; each field name is preserved in the response so you can map files back to their originating field.
+
+<Info>Requires a valid `token` header.</Info>
+
+### Path parameters
+
+<ParamField path="folder" type="string" required>
+  Destination folder. Must be one of the values in the allowed folders table above (e.g., `estudiantes`, `contratos`).
+</ParamField>
+
+### Request body
+
+Send as `multipart/form-data`.
+
+<ParamField body="identificacion" type="string" required>
+  The identification number of the student or entity the file belongs to. Used to namespace the stored file.
+</ParamField>
+
+<ParamField body="[fieldName]" type="file" required>
+  One or more file fields. The field name can be anything — it is echoed back in the response under `field`. Each file must be no larger than 20 MB.
+</ParamField>
+
+### Headers
+
+<ParamField header="token" type="string" required>
+  Access token obtained from `POST /auth/login`.
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` if a required parameter is missing, the folder is not allowed, no files were sent, or an unexpected error occurred.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  `"Archivos guardados correctamente"` on success. A descriptive error message otherwise.
+</ResponseField>
+
+<ResponseField name="data" type="array">
+  Array of result objects, one per uploaded form field.
+  <Expandable title="item properties">
+    <ResponseField name="field" type="string">
+      The name of the form field that contained the file(s).
+    </ResponseField>
+    <ResponseField name="files" type="array">
+      Array of saved file records returned by the storage service.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/upload/estudiantes \
+  --header 'token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' \
+  --form 'identificacion=1234567890' \
+  --form 'documento=@/path/to/acta_nacimiento.pdf'
+```
+
+```javascript JavaScript
+const form = new FormData();
+form.append('identificacion', '1234567890');
+form.append('documento', fileBlob, 'acta_nacimiento.pdf');
+
+const response = await fetch('https://api.example.com/upload/estudiantes', {
+  method: 'POST',
+  headers: { token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' },
+  body: form
+});
+const data = await response.json();
+```
+
+</CodeGroup>
+
+**Success response**
+
+```json 200
+{
+  "status": 200,
+  "code": "OK",
+  "message": "Archivos guardados correctamente",
+  "data": [
+    {
+      "field": "documento",
+      "files": [
+        { "url": "https://nexusplataforma.com/storage/estudiantes/1234567890/acta_nacimiento.pdf" }
+      ]
+    }
+  ]
+}
+```
+
+**Error — folder not allowed**
+
+```json 200
+{
+  "status": 200,
+  "code": "ERROR",
+  "message": "Carpeta no permitida",
+  "data": {}
+}
+```
+
+---
+
+## POST /uploads/:folder
+
+Uploads one or more files to the specified folder using the original filename to prevent duplicate keys. Unlike `POST /upload/:folder`, this endpoint does not require an `identificacion` field — files are stored by their name directly within the folder, making it suitable for shared assets where identity scoping is not needed.
+
+<Info>Requires a valid `token` header.</Info>
+
+### Path parameters
+
+<ParamField path="folder" type="string" required>
+  Destination folder. Must be one of the values in the allowed folders table above.
+</ParamField>
+
+### Request body
+
+Send as `multipart/form-data`.
+
+<ParamField body="[fieldName]" type="file" required>
+  One or more file fields. The original filename of each file is used as the storage key, so choose descriptive, unique names to avoid overwrites.
+</ParamField>
+
+### Headers
+
+<ParamField header="token" type="string" required>
+  Access token obtained from `POST /auth/login`.
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` otherwise.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  `"Archivos guardados correctamente"` on success.
+</ResponseField>
+
+<ResponseField name="data" type="array">
+  Array of result objects, one per form field.
+  <Expandable title="item properties">
+    <ResponseField name="field" type="string">
+      The name of the form field that contained the file(s).
+    </ResponseField>
+    <ResponseField name="files" type="array">
+      Array of saved file records returned by the storage service.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/uploads/contratos \
+  --header 'token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' \
+  --form 'contrato_2024=@/path/to/contrato_2024.pdf'
+```
+
+```javascript JavaScript
+const form = new FormData();
+form.append('contrato_2024', fileBlob, 'contrato_2024.pdf');
+
+const response = await fetch('https://api.example.com/uploads/contratos', {
+  method: 'POST',
+  headers: { token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' },
+  body: form
+});
+const data = await response.json();
+```
+
+</CodeGroup>
+
+**Success response**
+
+```json 200
+{
+  "status": 200,
+  "code": "OK",
+  "message": "Archivos guardados correctamente",
+  "data": [
+    {
+      "field": "contrato_2024",
+      "files": [
+        { "url": "https://nexusplataforma.com/storage/contratos/contrato_2024.pdf" }
+      ]
+    }
+  ]
+}
+```
+
+---
+
+## POST /uploadfirma/:folder
+
+Accepts a base64-encoded image and saves it as a photo or signature file for the identified person. This endpoint uses a JSON body instead of `multipart/form-data` and does not require authentication, making it suitable for guardian-facing signature pads and enrollment kiosks.
+
+<Info>No authentication header is required for this endpoint.</Info>
+
+<Tip>
+  Strip the data URI prefix before sending. If your canvas or image picker returns a string like `data:image/png;base64,iVBORw0KGgo...`, send only the portion after the comma: `iVBORw0KGgo...`.
+</Tip>
+
+### Path parameters
+
+<ParamField path="folder" type="string" required>
+  Destination folder. Must be one of the values in the allowed folders table above (e.g., `fotosEstudiantes`, `acudientes`).
+</ParamField>
+
+### Request body
+
+<ParamField body="identificacion" type="string" required>
+  The identification number of the student or guardian the image belongs to.
+</ParamField>
+
+<ParamField body="imageBase64" type="string" required>
+  The raw base64-encoded image content (without a `data:image/...;base64,` prefix).
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` if a required field is missing or an unexpected error occurred.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  `"Imagen guardada correctamente"` on success.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  The saved image record returned by the storage service (typically includes the file URL).
+</ResponseField>
+
+### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/uploadfirma/fotosEstudiantes \
+  --header 'Content-Type: application/json' \
+  --data '{
+    "identificacion": "1234567890",
+    "imageBase64": "iVBORw0KGgoAAAANSUhEUgAA..."
+  }'
+```
+
+```javascript JavaScript
+// Convert a canvas signature to base64
+const canvas = document.getElementById('signatureCanvas');
+const base64 = canvas.toDataURL('image/png').split(',')[1]; // strip prefix
+
+const response = await fetch('https://api.example.com/uploadfirma/fotosEstudiantes', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({
+    identificacion: '1234567890',
+    imageBase64: base64
+  })
+});
+const data = await response.json();
+```
+
+</CodeGroup>
+
+**Success response**
+
+```json 200
+{
+  "status": 200,
+  "code": "OK",
+  "message": "Imagen guardada correctamente",
+  "data": {
+    "url": "https://nexusplataforma.com/storage/fotosEstudiantes/1234567890/firma.png"
+  }
+}
+```
+
+**Error — missing imageBase64**
+
+```json 200
+{
+  "status": 200,
+  "code": "ERROR",
+  "message": "No se envió imagen base64",
+  "data": {}
+}
+```
+
+---
+
+## POST /upload/students/file
+
+Bulk-registers students from an Excel (`.xlsx`) spreadsheet. The controller reads the first sheet of the workbook, converts all rows to JSON objects, and inserts them in batches of 500. Rows that fail validation or database insertion are collected and returned in the `errores` array so you can correct and re-upload them without affecting already-inserted records.
+
+<Info>Requires a valid `token` header.</Info>
+
+<Warning>
+  The file is read from the `/tmp/` temp directory during processing. Ensure the uploaded workbook's first sheet contains the expected column headers — any unrecognised column names will result in insertion errors reported in the `errores` array.
+</Warning>
+
+### Request body
+
+Send as `multipart/form-data`.
+
+<ParamField body="archivo" type="file" required>
+  The Excel file (`.xlsx`). Must be sent under the field name `archivo`. Maximum size is 20 MB.
+</ParamField>
+
+### Headers
+
+<ParamField header="token" type="string" required>
+  Access token obtained from `POST /auth/login`.
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success (even if some rows had errors). `ERROR` if the file could not be read or an unexpected server error occurred.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Reports the total number of successfully inserted records, e.g. `"Total de registros insertados: 42"`.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties">
+    <ResponseField name="errores" type="array">
+      Array of rows that could not be inserted. Each item describes the failed row and the reason for failure. An empty array means all rows were inserted successfully.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/upload/students/file \
+  --header 'token: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' \
+  --form 'archivo=@/path/to/estudiantes_2024.xlsx'
+```
+
+```javascript JavaScript
+const form = new FormData();
+form.append('archivo', xlsxBlob, 'estudiantes_2024.xlsx');
+
+const response = await fetch('https://api.example.com/upload/students/file', {
+  method: 'POST',
+  headers: { token: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...' },
+  body: form
+});
+const data = await response.json();
+```
+
+</CodeGroup>
+
+**Success response (partial errors)**
+
+```json 200
+{
+  "status": 200,
+  "code": "OK",
+  "message": "Total de registros insertados: 38",
+  "data": {
+    "errores": [
+      { "row": 14, "reason": "Duplicate identification number: 9876543210" },
+      { "row": 27, "reason": "Missing required field: primer_nombre" }
+    ]
+  }
+}
+```
+
+**Error — file could not be processed**
+
+```json 200
+{
+  "status": 200,
+  "code": "ERROR",
+  "message": "Ocurrió un error inesperado al procesar el archivo.",
+  "data": {}
+}
+```

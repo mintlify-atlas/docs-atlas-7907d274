@@ -1,0 +1,517 @@
+---
+title: "Notes and grading: create, assign, and update scores"
+description: "Create note types, assign percentage weights per subject and period, record student grades, and retrieve grade summaries for the Barranquilla Academic Backend."
+---
+
+The notes and grading endpoints manage the numeric assessment layer of the platform. A **note** (nota) is a named evaluation type — such as a quiz, homework set, or final exam — with a percentage weight that indicates its contribution to the period grade. Notes are scoped to a subject, grade group, teacher, and period. Once note types exist, teachers assign individual student scores through the assignment endpoints. All endpoints require a valid `token` header.
+
+<Info>
+  The percentage weights of all notes for a given subject, grade, period, and teacher must total exactly 100. Use `POST /createourupdatenote` to add a note and automatically redistribute the existing percentages in a single atomic operation.
+</Info>
+
+---
+
+## POST /notes
+
+Registers a new note type for a subject in a specific grade, period, and teacher context.
+
+#### Request body
+
+<ParamField body="nombre_nota" type="string" required>
+  Display name of the note (e.g. `"Quizz 1"`, `"Trabajo Final"`).
+</ParamField>
+
+<ParamField body="porcentaje" type="number" required>
+  Percentage weight of this note (0–100). The sum across all notes for the same subject/grade/period/teacher must equal 100.
+</ParamField>
+
+<ParamField body="id_asignatura" type="number" required>
+  Subject this note belongs to.
+</ParamField>
+
+<ParamField body="id_grado" type="number" required>
+  Grade group the note is for.
+</ParamField>
+
+<ParamField body="id_periodo" type="number" required>
+  Academic period the note applies to.
+</ParamField>
+
+<ParamField body="id_docente" type="number" required>
+  Teacher who owns this note configuration.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Human-readable result message.
+</ResponseField>
+
+#### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/notes \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{
+    "nombre_nota": "Examen Parcial",
+    "porcentaje": 30,
+    "id_asignatura": 7,
+    "id_grado": 3,
+    "id_periodo": 1,
+    "id_docente": 15
+  }'
+```
+
+```javascript JavaScript
+const res = await fetch('https://api.example.com/notes', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'token': accessToken },
+  body: JSON.stringify({
+    nombre_nota: 'Examen Parcial',
+    porcentaje: 30,
+    id_asignatura: 7,
+    id_grado: 3,
+    id_periodo: 1,
+    id_docente: 15
+  })
+});
+```
+
+</CodeGroup>
+
+---
+
+## POST /notes/data
+
+Returns note-type records filtered by subject, grade, period, and teacher. Use this to populate the grade-entry grid before assigning student scores.
+
+#### Request body
+
+<ParamField body="id_asignatura" type="number" required>
+  Subject to query.
+</ParamField>
+
+<ParamField body="id_grado" type="number" required>
+  Grade group to query.
+</ParamField>
+
+<ParamField body="id_periodo" type="number" required>
+  Academic period to query.
+</ParamField>
+
+<ParamField body="id_docente" type="number" required>
+  Teacher whose note configuration to retrieve.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties">
+    <ResponseField name="notas" type="object[]">
+      List of note-type records.
+      <Expandable title="note properties">
+        <ResponseField name="id_nota" type="number">
+          Primary key of the note type.
+        </ResponseField>
+        <ResponseField name="nombre_nota" type="string">
+          Display name of the note.
+        </ResponseField>
+        <ResponseField name="porcentaje" type="number">
+          Percentage weight.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/notes/data \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{
+    "id_asignatura": 7,
+    "id_grado": 3,
+    "id_periodo": 1,
+    "id_docente": 15
+  }'
+```
+
+---
+
+## POST /assignment/notes
+
+Assigns a numeric grade value to a student for a specific note type. Call this once per student per note to populate the grade book.
+
+#### Request body
+
+<ParamField body="id_nota" type="number" required>
+  Note type the grade is being recorded for.
+</ParamField>
+
+<ParamField body="id_estudiante" type="number" required>
+  Student receiving the grade.
+</ParamField>
+
+<ParamField body="valor" type="number" required>
+  Numeric score awarded. The valid range depends on the institution's grading scale.
+</ParamField>
+
+<ParamField body="id_periodo" type="number" required>
+  Academic period.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  `"asignatura registrada correctamente"` on success.
+</ResponseField>
+
+#### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/assignment/notes \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{
+    "id_nota": 22,
+    "id_estudiante": 101,
+    "valor": 4.5,
+    "id_periodo": 1
+  }'
+```
+
+```javascript JavaScript
+const res = await fetch('https://api.example.com/assignment/notes', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'token': accessToken },
+  body: JSON.stringify({
+    id_nota: 22,
+    id_estudiante: 101,
+    valor: 4.5,
+    id_periodo: 1
+  })
+});
+```
+
+</CodeGroup>
+
+---
+
+## PATCH /assignment_note
+
+Updates an already-recorded student grade for a note. Use this to correct an entry after initial submission.
+
+#### Request body
+
+<ParamField body="id_nota_asignada" type="number" required>
+  Primary key of the existing grade assignment record.
+</ParamField>
+
+<ParamField body="valor" type="number" required>
+  Corrected numeric score.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request PATCH \
+  --url https://api.example.com/assignment_note \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{
+    "id_nota_asignada": 305,
+    "valor": 4.8
+  }'
+```
+
+---
+
+## PATCH /note/:noteId
+
+Updates the metadata of a note type — its name, percentage, or other attributes — without touching the individual student scores.
+
+#### Path parameters
+
+<ParamField path="noteId" type="number" required>
+  ID of the note type to update.
+</ParamField>
+
+#### Request body
+
+<ParamField body="nombre_nota" type="string">
+  New display name for the note.
+</ParamField>
+
+<ParamField body="porcentaje" type="number">
+  Updated percentage weight. Ensure the total across all notes for the same context still equals 100.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request PATCH \
+  --url https://api.example.com/note/22 \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{ "nombre_nota": "Examen Final", "porcentaje": 40 }'
+```
+
+---
+
+## POST /createourupdatenote
+
+Creates a new note type and atomically redistributes the percentage weights of all existing notes for the same subject, grade, period, and teacher context so they continue to sum to 100.
+
+<Tip>
+  Prefer this endpoint over `POST /notes` when adding a note to an existing set. It prevents the total from exceeding 100 by adjusting the other notes proportionally in the same database transaction.
+</Tip>
+
+#### Request body
+
+<ParamField body="nombre_nota" type="string" required>
+  Display name of the new note.
+</ParamField>
+
+<ParamField body="porcentaje" type="number" required>
+  Desired percentage weight for the new note. Existing notes are rescaled to fill the remaining percentage.
+</ParamField>
+
+<ParamField body="id_asignatura" type="number" required>
+  Subject context.
+</ParamField>
+
+<ParamField body="id_grado" type="number" required>
+  Grade group context.
+</ParamField>
+
+<ParamField body="id_periodo" type="number" required>
+  Academic period context.
+</ParamField>
+
+<ParamField body="id_docente" type="number" required>
+  Teacher context.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Human-readable result message.
+</ResponseField>
+
+#### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/createourupdatenote \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{
+    "nombre_nota": "Taller 3",
+    "porcentaje": 20,
+    "id_asignatura": 7,
+    "id_grado": 3,
+    "id_periodo": 1,
+    "id_docente": 15
+  }'
+```
+
+```javascript JavaScript
+const res = await fetch('https://api.example.com/createourupdatenote', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'token': accessToken },
+  body: JSON.stringify({
+    nombre_nota: 'Taller 3',
+    porcentaje: 20,
+    id_asignatura: 7,
+    id_grado: 3,
+    id_periodo: 1,
+    id_docente: 15
+  })
+});
+```
+
+</CodeGroup>
+
+---
+
+## POST /note/student/:studentId
+
+Returns the subject-level grades for a student in a given grade group and period. The response includes the weighted average per subject calculated from the student's individual note scores.
+
+#### Path parameters
+
+<ParamField path="studentId" type="number" required>
+  ID of the student whose grades you want to retrieve.
+</ParamField>
+
+#### Request body
+
+<ParamField body="id_grado" type="number" required>
+  Grade group to scope the query.
+</ParamField>
+
+<ParamField body="id_periodo" type="number" required>
+  Academic period to scope the query.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties">
+    <ResponseField name="materias" type="object[]">
+      Subject grade summaries for the student.
+      <Expandable title="subject grade properties">
+        <ResponseField name="nombre_asignatura" type="string">
+          Subject name.
+        </ResponseField>
+        <ResponseField name="promedio" type="number">
+          Weighted average grade for the subject in the period.
+        </ResponseField>
+        <ResponseField name="notas" type="object[]">
+          Individual note scores that make up the average.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/note/student/101 \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{
+    "id_grado": 3,
+    "id_periodo": 1
+  }'
+```
+
+---
+
+## POST /studentS/notes
+
+Returns all note assignments for a student across all subjects and periods. This is the broadest grade query and is typically used by administrators or guardians who need a full academic history view.
+
+#### Request body
+
+<ParamField body="id_estudiante" type="number" required>
+  ID of the student whose full note history you want to retrieve.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties">
+    <ResponseField name="notas" type="object[]">
+      All note assignment records for the student.
+      <Expandable title="note assignment properties">
+        <ResponseField name="nombre_nota" type="string">
+          Note type name.
+        </ResponseField>
+        <ResponseField name="nombre_asignatura" type="string">
+          Subject name.
+        </ResponseField>
+        <ResponseField name="valor" type="number">
+          Score recorded for this note.
+        </ResponseField>
+        <ResponseField name="porcentaje" type="number">
+          Weight of the note in the subject grade.
+        </ResponseField>
+        <ResponseField name="id_periodo" type="number">
+          Academic period this note belongs to.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/studentS/notes \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{ "id_estudiante": 101 }'
+```
+
+```javascript JavaScript
+const res = await fetch('https://api.example.com/studentS/notes', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'token': accessToken },
+  body: JSON.stringify({ id_estudiante: 101 })
+});
+```
+
+</CodeGroup>
+
+```json Success response
+{
+  "status": 200,
+  "code": "OK",
+  "message": "Notas consultadas correctamente",
+  "data": {
+    "notas": [
+      {
+        "nombre_nota": "Examen Parcial",
+        "nombre_asignatura": "Matemáticas",
+        "valor": 4.5,
+        "porcentaje": 30,
+        "id_periodo": 1
+      }
+    ]
+  }
+}
+```

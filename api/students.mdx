@@ -1,0 +1,579 @@
+---
+title: "Students API: enrollment and academic data management"
+description: "Enroll individual or bulk students, retrieve profiles, update records, query grades, notes, attendance, and alerts in the Barranquilla Academic Backend."
+---
+
+The Students API covers the complete student lifecycle from initial enrollment through ongoing academic tracking. Students can be registered one at a time via JSON or in bulk by uploading an Excel file. All endpoints require a valid JWT in the `token` request header unless otherwise noted.
+
+<Note>
+  Student registration atomically creates a `person`, a `user` account (role 6), a `student` record, and a `grade_student` enrollment row. When `fk_beca` is `1` (scholarship), an `audit_history` row is also inserted; when `fk_beca` is `3`, an `academic_history` row is created instead.
+</Note>
+
+---
+
+## POST /students
+
+Register a single student and enroll them in a grade.
+
+### Request headers
+
+<ParamField header="token" type="string" required>
+  JWT bearer token issued at login.
+</ParamField>
+
+### Request body
+
+<ParamField body="first_name" type="string" required>
+  Student's first given name.
+</ParamField>
+
+<ParamField body="second_name" type="string">
+  Student's second given name.
+</ParamField>
+
+<ParamField body="first_lastname" type="string" required>
+  Student's first surname.
+</ParamField>
+
+<ParamField body="second_lastname" type="string">
+  Student's second surname.
+</ParamField>
+
+<ParamField body="telephone" type="string">
+  Contact phone number.
+</ParamField>
+
+<ParamField body="email" type="string">
+  Email address.
+</ParamField>
+
+<ParamField body="identification" type="string" required>
+  National identification number. Used as the default login password and to derive the username.
+</ParamField>
+
+<ParamField body="identificationtype" type="integer" required>
+  FK to `type_identification`. Use `GET /identification-types` for valid values.
+</ParamField>
+
+<ParamField body="sede" type="integer" required>
+  FK to the student's sede.
+</ParamField>
+
+<ParamField body="workday" type="integer" required>
+  FK to `workday` (jornada).
+</ParamField>
+
+<ParamField body="gender" type="string" required>
+  Student's gender (e.g. `"M"`, `"F"`).
+</ParamField>
+
+<ParamField body="fecha_nacimiento" type="string" required>
+  Date of birth in `YYYY-MM-DD` format.
+</ParamField>
+
+<ParamField body="fk_beca" type="integer" required>
+  FK to `status_beca`. Drives whether audit or academic history is created (`1` = scholarship audit, `3` = academic history).
+</ParamField>
+
+<ParamField body="fk_grade" type="integer" required>
+  FK to `grade` for initial enrollment.
+</ParamField>
+
+<ParamField body="periodo_ingreso" type="integer" required>
+  FK to `period` representing the enrollment period.
+</ParamField>
+
+<ParamField body="nui" type="string">
+  Unique institutional number (NUI).
+</ParamField>
+
+<ParamField body="per_id" type="string">
+  Additional institutional reference ID.
+</ParamField>
+
+<ParamField body="photo_link" type="string">
+  URL to the student's photo.
+</ParamField>
+
+<ParamField body="link_habeas" type="string">
+  URL to the habeas data consent document.
+</ParamField>
+
+<ParamField body="link_identificacion_validado" type="string">
+  Pass `"yes"` to auto-generate the standard identification document URL (`/storage/estudiantes/{id}/{id}.pdf`).
+</ParamField>
+
+<ParamField body="link_piar" type="string">
+  Pass `"yes"` to auto-generate the PIAR document URL (`/storage/estudiantes/{id}/{id}.xlsx`).
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  Initial password for the student's user account.
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">`"OK"` on success, `"ERROR"` on failure.</ResponseField>
+<ResponseField name="message" type="string">Result message (e.g. `"Estudiante registrado correctamente"`).</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.example.com/students \
+  -H "token: <your_jwt>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "first_name": "Laura",
+    "second_name": "Sofia",
+    "first_lastname": "Mendez",
+    "second_lastname": "Torres",
+    "telephone": "3101234567",
+    "email": "laura.mendez@example.com",
+    "identification": "1085001234",
+    "identificationtype": 1,
+    "sede": 3,
+    "workday": 1,
+    "gender": "F",
+    "fecha_nacimiento": "2010-03-22",
+    "fk_beca": 2,
+    "fk_grade": 15,
+    "periodo_ingreso": 1,
+    "nui": "NUI-0042",
+    "per_id": "PER-2024-001",
+    "link_habeas": "https://nexusplataforma.com/storage/habeas/1085001234.pdf",
+    "link_identificacion_validado": "yes",
+    "password": "hashed_password_here"
+  }'
+```
+</CodeGroup>
+
+---
+
+## POST /upload/students/file
+
+Bulk-register students from an Excel (`.xlsx`) file. Each row in the sheet maps to one student and, optionally, one guardian (acudiente). The file is processed in batches of 500 rows.
+
+<Info>
+  The request must be sent as `multipart/form-data`. The file field name is `archivo`.
+</Info>
+
+### Required Excel columns
+
+| Column | Description |
+|---|---|
+| `NOMBRE1_EST` | Student first name (required) |
+| `NOMBRE2_EST` | Student second name |
+| `APELLIDO1_EST` | Student first surname (required) |
+| `APELLIDO2_EST` | Student second surname |
+| `DOC_EST` | Student identification number (required) |
+| `TIPODOC_EST` | ID type code prefix, e.g. `"CC:"` or `"TI:"` |
+| `GENERO` | Gender |
+| `FECHA_NACIMIENTO` | Birth date (`YYYY-MM-DD` or Excel serial) |
+| `TELEFONO_EST` | Student phone |
+| `CORREO_EST` | Student email |
+| `INSTITUCION` | Sede name (must match exactly) |
+| `JORNADA` | Workday name (must match exactly) |
+| `GRADO` | Grade name (must match exactly) |
+| `GRUPO` | Group letter (must match exactly) |
+| `BECA` | Scholarship status name (must match exactly) |
+| `PERIODO_INGRESO` | Period FK integer |
+| `NUI` | NUI reference |
+| `PER_ID` | PER_ID reference |
+| `NOMBRE1_ACU` | Guardian first name |
+| `DOC_ACU` | Guardian ID (presence triggers guardian record creation) |
+| `TIPODOC_ACU` | Guardian ID type code prefix |
+
+<Note>
+  Rows that fail validation are collected in the `errores` response array and do not block successful rows. The entire batch rolls back only on unexpected database errors.
+</Note>
+
+### Request headers
+
+<ParamField header="token" type="string" required>
+  JWT bearer token issued at login.
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">`"OK"` or `"ERROR"`.</ResponseField>
+<ResponseField name="message" type="string">Summary such as `"Total de registros insertados: 48"`.</ResponseField>
+<ResponseField name="data.errores" type="array">
+  Per-row errors that were skipped.
+  <Expandable title="errores item">
+    <ResponseField name="row" type="integer">1-based row number in the Excel sheet.</ResponseField>
+    <ResponseField name="documento" type="string">Student ID from that row, or `null`.</ResponseField>
+    <ResponseField name="error" type="string">Reason the row was rejected.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.example.com/upload/students/file \
+  -H "token: <your_jwt>" \
+  -F "archivo=@/path/to/students.xlsx"
+```
+</CodeGroup>
+
+---
+
+## POST /student/data
+
+Retrieve full profile data for a student, including personal details, enrollment status, linked guardian, and document existence flags.
+
+### Request headers
+
+<ParamField header="token" type="string" required>
+  JWT bearer token issued at login.
+</ParamField>
+
+### Request body
+
+<ParamField body="id_estudiante" type="integer" required>
+  Student's own identifier (`id_estudiante`).
+</ParamField>
+
+<ParamField body="fk_sede" type="integer" required>
+  Sede FK to scope the query (matched against `person.fk_sede`).
+</ParamField>
+
+### Response
+
+<ResponseField name="data" type="array">
+  One row per linked guardian (or one row with null guardian fields if none exists).
+  <Expandable title="data item">
+    <ResponseField name="id_persona" type="integer">Person record ID.</ResponseField>
+    <ResponseField name="primero_nombre" type="string">First name.</ResponseField>
+    <ResponseField name="numero_identificacion" type="string">National ID.</ResponseField>
+    <ResponseField name="correo" type="string">Email.</ResponseField>
+    <ResponseField name="id_estudiante" type="integer">Student record ID.</ResponseField>
+    <ResponseField name="fecha_nacimiento" type="string">Date of birth.</ResponseField>
+    <ResponseField name="genero" type="string">Gender.</ResponseField>
+    <ResponseField name="link_foto" type="string">Photo URL.</ResponseField>
+    <ResponseField name="link_habeas" type="string">Habeas data URL.</ResponseField>
+    <ResponseField name="link_identificacion" type="string">Identification document URL.</ResponseField>
+    <ResponseField name="nui" type="string">NUI reference.</ResponseField>
+    <ResponseField name="per_id" type="string">PER_ID reference.</ResponseField>
+    <ResponseField name="fk_beca" type="integer">Scholarship status FK.</ResponseField>
+    <ResponseField name="status_beca" type="string">Scholarship status name.</ResponseField>
+    <ResponseField name="nombre_proceso" type="string">Process name.</ResponseField>
+    <ResponseField name="perido_ingreso" type="integer">Enrollment period.</ResponseField>
+    <ResponseField name="link_piar" type="string">PIAR document URL.</ResponseField>
+    <ResponseField name="id_persona_acudiente" type="integer">Guardian person ID.</ResponseField>
+    <ResponseField name="primero_nombre_acudiente" type="string">Guardian first name.</ResponseField>
+    <ResponseField name="numero_identificacion_acudiente" type="string">Guardian national ID.</ResponseField>
+    <ResponseField name="id_acudiente" type="integer">Guardian record ID.</ResponseField>
+    <ResponseField name="Doc_estudiante" type="boolean">Whether the student's identification file exists on disk.</ResponseField>
+    <ResponseField name="Doc_acudiente" type="boolean">Whether the guardian's identification file exists on disk.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.example.com/student/data \
+  -H "token: <your_jwt>" \
+  -H "Content-Type: application/json" \
+  -d '{ "id_estudiante": 305, "fk_sede": 3 }'
+```
+</CodeGroup>
+
+---
+
+## PATCH /student/:studentId/person/:personId
+
+Update a student's personal information and student-specific fields.
+
+### Request headers
+
+<ParamField header="token" type="string" required>
+  JWT bearer token issued at login.
+</ParamField>
+
+### Path parameters
+
+<ParamField path="studentId" type="integer" required>
+  `id_estudiante` of the student to update.
+</ParamField>
+
+<ParamField path="personId" type="integer" required>
+  `id_persona` of the underlying person record.
+</ParamField>
+
+### Request body
+
+At least one field from each group must be present.
+
+<ParamField body="first_name" type="string">Updated first name.</ParamField>
+<ParamField body="second_name" type="string">Updated second name.</ParamField>
+<ParamField body="first_lastname" type="string">Updated first surname.</ParamField>
+<ParamField body="second_lastname" type="string">Updated second surname.</ParamField>
+<ParamField body="phone" type="string">Updated phone number.</ParamField>
+<ParamField body="email" type="string">Updated email address.</ParamField>
+<ParamField body="identification_number" type="string">Updated national ID.</ParamField>
+<ParamField body="birth_date" type="string">Updated date of birth (`YYYY-MM-DD`).</ParamField>
+<ParamField body="process_id" type="integer">Updated process FK.</ParamField>
+<ParamField body="gender" type="string">Updated gender.</ParamField>
+<ParamField body="photo_link" type="string">Updated photo URL.</ParamField>
+<ParamField body="habeas_link" type="string">Updated habeas data URL.</ParamField>
+<ParamField body="identification_link" type="string">
+  Pass `"yes"` to regenerate the standard identification document URL.
+</ParamField>
+<ParamField body="nui" type="string">Updated NUI.</ParamField>
+<ParamField body="per_id" type="string">Updated PER_ID.</ParamField>
+<ParamField body="beca_id" type="integer">Updated scholarship status FK.</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">`"OK"` or `"ERROR"`.</ResponseField>
+<ResponseField name="message" type="string">Result message.</ResponseField>
+<ResponseField name="data.studentId" type="integer">The updated student's `id_estudiante`.</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X PATCH https://api.example.com/student/305/person/610 \
+  -H "token: <your_jwt>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "phone": "3157894561",
+    "gender": "F",
+    "birth_date": "2010-03-22"
+  }'
+```
+</CodeGroup>
+
+---
+
+## POST /student/grades
+
+Retrieve all active students enrolled in a specific grade.
+
+### Request headers
+
+<ParamField header="token" type="string" required>
+  JWT bearer token issued at login.
+</ParamField>
+
+### Request body
+
+<ParamField body="idGrade" type="integer" required>
+  FK to `grade`.
+</ParamField>
+
+### Response
+
+<ResponseField name="data" type="array">
+  <Expandable title="data item">
+    <ResponseField name="id_estudiante" type="integer">Student ID.</ResponseField>
+    <ResponseField name="nombre" type="string">Full name (space-joined four name parts).</ResponseField>
+    <ResponseField name="fk_grade" type="integer">Grade FK.</ResponseField>
+    <ResponseField name="fk_beca" type="integer">Scholarship status FK.</ResponseField>
+    <ResponseField name="grado" type="string">Grade name and group concatenated.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.example.com/student/grades \
+  -H "token: <your_jwt>" \
+  -H "Content-Type: application/json" \
+  -d '{ "idGrade": 15 }'
+```
+</CodeGroup>
+
+---
+
+## POST /studentS/notes
+
+Retrieve detailed note (assessment) records for a student in a specific subject, period, grade, and teacher context.
+
+### Request headers
+
+<ParamField header="token" type="string" required>
+  JWT bearer token issued at login.
+</ParamField>
+
+### Request body
+
+<ParamField body="fk_docente" type="integer" required>
+  Teacher's `id_docente`.
+</ParamField>
+
+<ParamField body="fk_asignatura" type="integer" required>
+  Subject FK.
+</ParamField>
+
+<ParamField body="fk_period" type="integer" required>
+  Period FK.
+</ParamField>
+
+<ParamField body="fk_grade" type="integer" required>
+  Grade FK.
+</ParamField>
+
+<ParamField body="fk_estudiante" type="integer" required>
+  Student's `id_estudiante`.
+</ParamField>
+
+### Response
+
+<ResponseField name="data" type="array">
+  One row per assessment note defined for the given context.
+  <Expandable title="data item">
+    <ResponseField name="id_nota" type="integer">Note ID.</ResponseField>
+    <ResponseField name="nombre_nota" type="string">Note name.</ResponseField>
+    <ResponseField name="porcentaje" type="number">Percentage weight of the note.</ResponseField>
+    <ResponseField name="fk_asignatura" type="integer">Subject FK.</ResponseField>
+    <ResponseField name="nombre_asignatura" type="string">Subject name.</ResponseField>
+    <ResponseField name="id_estudiante_nota" type="integer">Student-note assignment ID (null if not yet graded).</ResponseField>
+    <ResponseField name="fk_estudiante" type="integer">Student FK.</ResponseField>
+    <ResponseField name="valor_nota" type="number">Raw score value.</ResponseField>
+    <ResponseField name="nota_periodo_porcentual" type="number">Weighted period score.</ResponseField>
+    <ResponseField name="nota_final" type="number">Final score.</ResponseField>
+    <ResponseField name="nota_recuperacion" type="number">Recovery score.</ResponseField>
+    <ResponseField name="fecha" type="string">Date the note was recorded.</ResponseField>
+    <ResponseField name="id_logro" type="integer">Achievement bank ID (if linked).</ResponseField>
+    <ResponseField name="descripcion" type="string">Achievement description.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.example.com/studentS/notes \
+  -H "token: <your_jwt>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "fk_docente": 42,
+    "fk_asignatura": 5,
+    "fk_period": 2,
+    "fk_grade": 15,
+    "fk_estudiante": 305
+  }'
+```
+</CodeGroup>
+
+---
+
+## POST /note/student/:studentId
+
+Retrieve all subject grades recorded for a student across all periods and subjects.
+
+### Request headers
+
+<ParamField header="token" type="string" required>
+  JWT bearer token issued at login.
+</ParamField>
+
+### Path parameters
+
+<ParamField path="studentId" type="integer" required>
+  `id_estudiante` of the student.
+</ParamField>
+
+### Response
+
+<ResponseField name="data" type="array">
+  <Expandable title="data item">
+    <ResponseField name="nombre_nota" type="string">Assessment name.</ResponseField>
+    <ResponseField name="porcentaje" type="number">Percentage weight.</ResponseField>
+    <ResponseField name="valor_nota" type="number">Score value.</ResponseField>
+    <ResponseField name="nota_periodo_porcentual" type="number">Weighted period score.</ResponseField>
+    <ResponseField name="logro" type="string">Achievement text attached to the note definition.</ResponseField>
+    <ResponseField name="nombre_periodo" type="string">Period name.</ResponseField>
+    <ResponseField name="nombre_asignatura" type="string">Subject name.</ResponseField>
+    <ResponseField name="nombre_docente" type="string">Full name of the teacher who created the note.</ResponseField>
+    <ResponseField name="logro_nota_estudiante" type="string">Achievement text specific to this student's grade entry.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.example.com/note/student/305 \
+  -H "token: <your_jwt>" \
+  -H "Content-Type: application/json"
+```
+</CodeGroup>
+
+---
+
+## GET /student/alerts
+
+Return all students who are missing required documents (identification or guardian identification) or who have no guardian linked. No request body is required; the query scans all active students institution-wide.
+
+<Note>
+  This endpoint checks whether physical files exist on the server filesystem, not merely whether URL columns are populated. A student appears in the results if any of the following is true: student identification file is absent, guardian identification file is absent, or no guardian is linked.
+</Note>
+
+### Request headers
+
+<ParamField header="token" type="string" required>
+  JWT bearer token issued at login.
+</ParamField>
+
+### Response
+
+<ResponseField name="data" type="array">
+  <Expandable title="data item">
+    <ResponseField name="nombre_estudiante" type="string">Student full name.</ResponseField>
+    <ResponseField name="numero_identificacion" type="string">Student national ID.</ResponseField>
+    <ResponseField name="nombre_acudiente" type="string">Guardian full name (null if none).</ResponseField>
+    <ResponseField name="numero_identificacion_acudiente" type="string">Guardian national ID.</ResponseField>
+    <ResponseField name="nombre_grado" type="string">Grade name.</ResponseField>
+    <ResponseField name="grupo" type="string">Group letter.</ResponseField>
+    <ResponseField name="id_grado" type="integer">Grade ID.</ResponseField>
+    <ResponseField name="nombre_sede" type="string">Sede name.</ResponseField>
+    <ResponseField name="nombre_jornada" type="string">Workday name.</ResponseField>
+    <ResponseField name="Doc_estudiante" type="boolean">`true` if the student identification file exists on disk.</ResponseField>
+    <ResponseField name="Doc_acudiente" type="boolean">`true` if the guardian identification file exists on disk.</ResponseField>
+    <ResponseField name="sin_acudiente" type="boolean">`true` if the student has no guardian linked.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X GET https://api.example.com/student/alerts \
+  -H "token: <your_jwt>"
+```
+</CodeGroup>
+
+---
+
+## POST /students/assistence
+
+Retrieve the attendance history for a student at a specific sede for the current calendar year.
+
+### Request headers
+
+<ParamField header="token" type="string" required>
+  JWT bearer token issued at login.
+</ParamField>
+
+### Request body
+
+<ParamField body="studentId" type="integer" required>
+  `id_estudiante` of the student.
+</ParamField>
+
+<ParamField body="sedeId" type="integer" required>
+  Sede FK to scope the attendance records.
+</ParamField>
+
+### Response
+
+<ResponseField name="data" type="array">
+  <Expandable title="data item">
+    <ResponseField name="presente" type="boolean">Whether the student was present.</ResponseField>
+    <ResponseField name="nombre_asignatura" type="string">Subject name.</ResponseField>
+    <ResponseField name="nombre_periodo" type="string">Period name.</ResponseField>
+    <ResponseField name="nombre_grado" type="string">Grade name.</ResponseField>
+    <ResponseField name="grupo" type="string">Group letter.</ResponseField>
+    <ResponseField name="nombre_sede" type="string">Sede name.</ResponseField>
+    <ResponseField name="fecha_assistance" type="string">Date of the attendance record.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.example.com/students/assistence \
+  -H "token: <your_jwt>" \
+  -H "Content-Type: application/json" \
+  -d '{ "studentId": 305, "sedeId": 3 }'
+```
+</CodeGroup>

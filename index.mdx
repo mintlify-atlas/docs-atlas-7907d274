@@ -1,133 +1,78 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
-icon: 'star'
+title: "Barranquilla Academic Backend: Colombian School API"
+description: "A RESTful API for managing Colombian academic institutions — students, teachers, grading, attendance, and report cards in one unified backend."
 ---
 
-## Setting up
+The Barranquilla Academic Backend is a Node.js/Express REST API that powers school management for Colombian educational institutions. It handles institution and campus (sede) registration, student enrollment, teacher assignment, academic grading, attendance tracking, and report card generation — all secured with JWT authentication and backed by PostgreSQL.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Quickstart" icon="rocket" href="/quickstart">
+    Make your first authenticated API call in minutes
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Authentication" icon="lock" href="/authentication">
+    Learn how JWT tokens work and how to include them in requests
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Core Concepts" icon="book" href="/concepts/institutions-and-sedes">
+    Understand institutions, sedes, roles, and the academic structure
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="API Reference" icon="code" href="/api/auth">
+    Full endpoint reference with parameters and response schemas
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What you can build
 
-Everything you need to create world-class documentation.
+The API supports the complete lifecycle of academic management across multiple institutions and campuses:
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
+<CardGroup cols={3}>
+  <Card title="Institution Management" icon="building-columns" href="/guides/managing-institutions">
+    Register institutions, manage campuses (sedes), and configure grading scales
   </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
+  <Card title="Teacher & Student Enrollment" icon="users" href="/guides/managing-students">
+    Enroll students individually or in bulk via Excel, assign teachers to subjects and grades
   </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
+  <Card title="Grading & Report Cards" icon="graduation-cap" href="/guides/grading-and-notes">
+    Record grades by period, generate student report cards (boletines), and manage transition notes
   </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
+  <Card title="Attendance Tracking" icon="calendar-check" href="/guides/attendance">
+    Track student attendance per subject, sede, and workday
   </Card>
-</Columns>
+  <Card title="File Uploads" icon="file-arrow-up" href="/guides/file-uploads">
+    Upload student documents, teacher signatures, and bulk Excel files
+  </Card>
+  <Card title="Guardian Reservations" icon="handshake" href="/api/reservations">
+    Manage guardian (acudiente) slot reservations and student identity verification
+  </Card>
+</CardGroup>
 
-## Make your content agent ready
+## How requests work
 
-Make your docs work for humans and AI agents alike.
+Every protected endpoint requires a JWT access token in the `token` request header. Obtain this token by calling `POST /auth/login` with valid credentials.
 
-<Columns cols={2}>
-  <Card
-    title="Prompt component"
-    icon="robot"
-    href="/agent-ready/prompt"
-  >
-    Embed shareable AI prompts readers can copy or open in Cursor.
-  </Card>
-  <Card
-    title="Visibility"
-    icon="eye"
-    href="/agent-ready/visibility"
-  >
-    Show different content to humans and agents reading your docs.
-  </Card>
-  <Card
-    title="Contextual menu"
-    icon="bolt"
-    href="/agent-ready/contextual"
-  >
-    Give readers one-click access to Claude, ChatGPT, Cursor, and more.
-  </Card>
-  <Card
-    title="AI coding tools"
-    icon="wand-magic-sparkles"
-    href="/ai-tools/claude-code"
-  >
-    Set up Claude Code, Cursor, or Windsurf with Mintlify's skill.
-  </Card>
-</Columns>
+```bash
+curl -X POST https://your-api-host/auth/login \
+  -H "Content-Type: application/json" \
+  -d '{"email": "admin@school.edu.co", "infokey": "yourpassword"}'
+```
 
-## Need inspiration?
+Then pass the returned `accessToken` on all subsequent requests:
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+```bash
+curl -X GET https://your-api-host/roles \
+  -H "token: <your-access-token>"
+```
+
+<Steps>
+  <Step title="Authenticate">
+    Call `POST /auth/login` with your email and password to receive an `accessToken` and `refreshToken`.
+  </Step>
+  <Step title="Register your institution">
+    Use `POST /institutions` to create your institution and its campuses (sedes) in a single request.
+  </Step>
+  <Step title="Enroll teachers and students">
+    Register teachers via `POST /teachers` and students via `POST /students`, assigning them to grades and subjects.
+  </Step>
+  <Step title="Manage academics">
+    Record grades with `POST /notes`, track attendance with `POST /assistance/student`, and generate report cards with `POST /students/boletin`.
+  </Step>
+</Steps>

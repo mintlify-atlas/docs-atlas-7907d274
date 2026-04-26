@@ -1,0 +1,613 @@
+---
+title: "Subjects, grades, and logros API reference endpoints"
+description: "Register and manage grades, grade groups, subjects (asignaturas), and institutional achievement categories (logros) in the Barranquilla Academic Backend."
+---
+
+The subjects and grades endpoints let you configure the academic structure of an institution: create school grades with group sections, assign subjects to those grades, look up what grades and subjects belong to a sede (campus), and manage the institutional achievement (logro) catalogue used in report cards. All endpoints require a valid `token` header from `/auth/login` except `POST /grade/:sedeId`, which is public.
+
+---
+
+## Grades
+
+### POST /grades
+
+Registers one or more grades with their assigned groups at a sede. A grade (grado) represents a school year level; groups (grupos) are the class sections within that level.
+
+<Info>Requires the `token` header.</Info>
+
+#### Request body
+
+<ParamField body="id_sede" type="number" required>
+  Foreign key of the sede where the grades will be created.
+</ParamField>
+
+<ParamField body="grados" type="object[]" required>
+  List of grade objects to register.
+  <Expandable title="grados item properties">
+    <ParamField body="nombre_grado" type="string" required>
+      Name of the grade level (e.g. `"Primero"`, `"Décimo"`).
+    </ParamField>
+    <ParamField body="grupos" type="string[]" required>
+      Group labels for this grade (e.g. `["A", "B", "C"]`).
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+#### Response
+
+<ResponseField name="status" type="number">
+  HTTP-equivalent status code, always `200`.
+</ResponseField>
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Human-readable result message.
+</ResponseField>
+
+#### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/grades \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{
+    "id_sede": 2,
+    "grados": [
+      { "nombre_grado": "Primero", "grupos": ["A", "B"] },
+      { "nombre_grado": "Segundo", "grupos": ["A"] }
+    ]
+  }'
+```
+
+```javascript JavaScript
+const res = await fetch('https://api.example.com/grades', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    'token': accessToken
+  },
+  body: JSON.stringify({
+    id_sede: 2,
+    grados: [
+      { nombre_grado: 'Primero', grupos: ['A', 'B'] }
+    ]
+  })
+});
+```
+
+</CodeGroup>
+
+```json Success response
+{
+  "status": 200,
+  "code": "OK",
+  "message": "Grados registrados correctamente",
+  "data": {}
+}
+```
+
+---
+
+### POST /grade/:sedeId
+
+Returns all grades (and their groups) registered at the given sede.
+
+<Info>This endpoint does not require an authentication token.</Info>
+
+#### Path parameters
+
+<ParamField path="sedeId" type="number" required>
+  ID of the sede whose grades you want to retrieve.
+</ParamField>
+
+#### Request body
+
+<ParamField body="id_sede" type="number">
+  Alternatively supply the sede ID in the request body. The path parameter takes precedence.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties">
+    <ResponseField name="grados" type="object[]">
+      List of grade objects for the sede.
+      <Expandable title="grade properties">
+        <ResponseField name="id_grado" type="number">
+          Primary key of the grade.
+        </ResponseField>
+        <ResponseField name="nombre_grado" type="string">
+          Grade level name.
+        </ResponseField>
+        <ResponseField name="grupos" type="string[]">
+          Group labels assigned to this grade.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/grade/2 \
+  --header 'Content-Type: application/json' \
+  --data '{}'
+```
+
+---
+
+### POST /gradeS/:asignatureId
+
+Returns all grades in a sede that have a given subject (asignatura) assigned to them. Useful for populating dropdowns when assigning a teacher to a subject.
+
+<Info>Requires the `token` header.</Info>
+
+#### Path parameters
+
+<ParamField path="asignatureId" type="number" required>
+  ID of the subject whose associated grades you want to retrieve.
+</ParamField>
+
+#### Request body
+
+<ParamField body="id_sede" type="number" required>
+  Sede context for the query.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties">
+    <ResponseField name="grados" type="object[]">
+      Grades that include the requested subject.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/gradeS/7 \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{ "id_sede": 2 }'
+```
+
+---
+
+### PATCH /grade/:idSede/grado/:gradoId
+
+Updates the metadata of a grade record — for example, its name or group list.
+
+<Info>Requires the `token` header.</Info>
+
+#### Path parameters
+
+<ParamField path="idSede" type="number" required>
+  ID of the sede that owns the grade.
+</ParamField>
+
+<ParamField path="gradoId" type="number" required>
+  ID of the grade to update.
+</ParamField>
+
+#### Request body
+
+<ParamField body="nombre_grado" type="string">
+  New name for the grade level.
+</ParamField>
+
+<ParamField body="grupos" type="string[]">
+  Updated list of group labels.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` if either path parameter is missing or the update fails.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Human-readable result message.
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request PATCH \
+  --url https://api.example.com/grade/2/grado/5 \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{ "nombre_grado": "Primero", "grupos": ["A", "B", "C"] }'
+```
+
+---
+
+## Subjects (asignaturas)
+
+### POST /asignatures
+
+Registers a new subject and specifies which grades at a sede will include it.
+
+<Info>Requires the `token` header.</Info>
+
+#### Request body
+
+<ParamField body="nombre_asignatura" type="string" required>
+  Name of the subject (e.g. `"Matemáticas"`, `"Ciencias Naturales"`).
+</ParamField>
+
+<ParamField body="id_sede" type="number" required>
+  Sede where the subject is offered.
+</ParamField>
+
+<ParamField body="grados" type="number[]" required>
+  List of grade IDs (`id_grado`) that will include this subject.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  `"asignatura registrada correctamente"` on success.
+</ResponseField>
+
+#### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/asignatures \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{
+    "nombre_asignatura": "Matemáticas",
+    "id_sede": 2,
+    "grados": [3, 4, 5]
+  }'
+```
+
+```javascript JavaScript
+const res = await fetch('https://api.example.com/asignatures', {
+  method: 'POST',
+  headers: {
+    'Content-Type': 'application/json',
+    'token': accessToken
+  },
+  body: JSON.stringify({
+    nombre_asignatura: 'Matemáticas',
+    id_sede: 2,
+    grados: [3, 4, 5]
+  })
+});
+```
+
+</CodeGroup>
+
+---
+
+### PATCH /assignment/:sedeId/asignature/:asignaturaId
+
+Updates an existing subject-to-grade assignment — for example, to rename the subject or change which grades it applies to.
+
+<Info>Requires the `token` header.</Info>
+
+#### Path parameters
+
+<ParamField path="sedeId" type="number" required>
+  ID of the sede that owns the assignment.
+</ParamField>
+
+<ParamField path="asignaturaId" type="number" required>
+  ID of the subject assignment to update.
+</ParamField>
+
+#### Request body
+
+<ParamField body="nombre_asignatura" type="string">
+  Updated subject name.
+</ParamField>
+
+<ParamField body="grados" type="number[]">
+  Replacement list of grade IDs.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` if path parameters are missing or the update fails.
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request PATCH \
+  --url https://api.example.com/assignment/2/asignature/7 \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{ "nombre_asignatura": "Matemáticas Avanzadas" }'
+```
+
+---
+
+### POST /sedes/:id/subjects
+
+Returns all subjects offered at the specified sede, optionally filtered by grade.
+
+<Info>Requires the `token` header.</Info>
+
+#### Path parameters
+
+<ParamField path="id" type="number" required>
+  ID of the sede whose subjects you want to retrieve.
+</ParamField>
+
+#### Request body
+
+<ParamField body="id_grado" type="number">
+  Optional grade filter. Omit to return subjects across all grades.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties">
+    <ResponseField name="asignaturas" type="object[]">
+      List of subjects at the sede.
+      <Expandable title="subject properties">
+        <ResponseField name="id_asignatura" type="number">
+          Primary key of the subject.
+        </ResponseField>
+        <ResponseField name="nombre_asignatura" type="string">
+          Subject name.
+        </ResponseField>
+        <ResponseField name="id_grado" type="number">
+          Grade the subject belongs to.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/sedes/2/subjects \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{ "id_grado": 3 }'
+```
+
+---
+
+## Achievements (logros)
+
+Logros are institutional achievement descriptors attached to subjects and periods. They appear in student report cards as qualitative assessments alongside numeric grades.
+
+### POST /logro_institution
+
+Registers a new logro for an institution, scoped to a subject, grade, and period.
+
+<Info>Requires the `token` header.</Info>
+
+#### Request body
+
+<ParamField body="descripcion" type="string" required>
+  Text description of the achievement (e.g. `"Identifica propiedades de las figuras geométricas"`).
+</ParamField>
+
+<ParamField body="id_asignatura" type="number" required>
+  Subject the logro belongs to.
+</ParamField>
+
+<ParamField body="id_grado" type="number" required>
+  Grade the logro applies to.
+</ParamField>
+
+<ParamField body="id_periodo" type="number" required>
+  Academic period the logro covers.
+</ParamField>
+
+<ParamField body="id_institucion" type="number" required>
+  Institution that owns the logro.
+</ParamField>
+
+<ParamField body="id_tipo_logro" type="number" required>
+  Logro type ID. Retrieve available types with `GET /type_logro`.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  `"Logro institucional registrado correctamente"` on success.
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/logro_institution \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{
+    "descripcion": "Resuelve ecuaciones de primer grado",
+    "id_asignatura": 7,
+    "id_grado": 3,
+    "id_periodo": 1,
+    "id_institucion": 1,
+    "id_tipo_logro": 2
+  }'
+```
+
+---
+
+### POST /logro_data
+
+Returns logros filtered by institution, subject, grade, and/or period.
+
+<Info>Requires the `token` header.</Info>
+
+#### Request body
+
+<ParamField body="id_institucion" type="number" required>
+  Institution to query.
+</ParamField>
+
+<ParamField body="id_asignatura" type="number">
+  Filter by subject.
+</ParamField>
+
+<ParamField body="id_grado" type="number">
+  Filter by grade.
+</ParamField>
+
+<ParamField body="id_periodo" type="number">
+  Filter by academic period.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties">
+    <ResponseField name="logros" type="object[]">
+      Matching logro records.
+      <Expandable title="logro properties">
+        <ResponseField name="id_logro" type="number">
+          Primary key of the logro.
+        </ResponseField>
+        <ResponseField name="descripcion" type="string">
+          Achievement description text.
+        </ResponseField>
+        <ResponseField name="nombre_tipo_logro" type="string">
+          Human-readable logro type name.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/logro_data \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{
+    "id_institucion": 1,
+    "id_asignatura": 7,
+    "id_periodo": 1
+  }'
+```
+
+---
+
+### PATCH /logro/:logroId/institucion/:institucionFk
+
+Updates the description or type of an existing logro.
+
+<Info>Requires the `token` header.</Info>
+
+#### Path parameters
+
+<ParamField path="logroId" type="number" required>
+  ID of the logro to update.
+</ParamField>
+
+<ParamField path="institucionFk" type="number" required>
+  Institution foreign key that owns the logro.
+</ParamField>
+
+#### Request body
+
+<ParamField body="descripcion" type="string">
+  New achievement description.
+</ParamField>
+
+<ParamField body="id_tipo_logro" type="number">
+  Updated logro type ID.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` if path parameters are missing or the update fails.
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request PATCH \
+  --url https://api.example.com/logro/12/institucion/1 \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{ "descripcion": "Aplica operaciones básicas en situaciones cotidianas" }'
+```
+
+---
+
+### GET /type_logro
+
+Returns the catalogue of logro types defined in the system (e.g. Cognitivo, Actitudinal, Procedimental).
+
+<Info>Requires the `token` header.</Info>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="data" type="object[]">
+  List of logro type objects.
+  <Expandable title="properties">
+    <ResponseField name="id_tipo_logro" type="number">
+      Primary key of the logro type.
+    </ResponseField>
+    <ResponseField name="nombre_tipo_logro" type="string">
+      Display name of the logro type.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request GET \
+  --url https://api.example.com/type_logro \
+  --header 'token: <accessToken>'
+```

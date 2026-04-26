@@ -1,0 +1,87 @@
+---
+title: "Track student attendance by subject, sede, and period"
+description: "Retrieve attendance values, record student attendance per subject, and query attendance history by student, sede, or subject for any academic period."
+---
+
+The Barranquilla Academic Backend records attendance at the **subject level** — each attendance entry is tied to a specific student, subject (asignatura), sede, grade, and academic period. This design lets teachers take attendance per class session and administrators query participation patterns across any dimension. All endpoints require a Bearer token.
+
+<Info>
+  Attendance is always tied to a subject, sede, grade, and period. There is no institution-wide or day-level attendance record — every entry is scoped to a specific class session.
+</Info>
+
+<Steps>
+  <Step title="Get available attendance values">
+    Before recording attendance, retrieve the valid attendance states configured for the institution. `POST /assistance/values` returns the options (e.g., Presente, Ausente, Tardanza) filtered by sede and subject.
+
+    ```bash
+    curl -X POST https://api.example.com/assistance/values \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "fk_sede": 3,
+        "fk_asignatura": 4,
+        "fk_grado": 8,
+        "fk_periodo": 2
+      }'
+    ```
+
+    Use the IDs returned here as the `fk_asistencia` value when registering attendance.
+  </Step>
+
+  <Step title="Register attendance for a student">
+    `POST /assistance/student` records one attendance event. Submit one request per student per class session.
+
+    ```bash
+    curl -X POST https://api.example.com/assistance/student \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "fk_estudiante": 55,
+        "fk_asignatura": 4,
+        "fk_sede": 3,
+        "fk_grado": 8,
+        "fk_periodo": 2,
+        "fk_asistencia": 1,
+        "fecha": "2026-04-25"
+      }'
+    ```
+
+    The `fk_asistencia` value must be one of the IDs returned by `POST /assistance/values`.
+  </Step>
+
+  <Step title="Get a student's attendance history">
+    `POST /students/assistence` returns all attendance records for a student within the filters provided.
+
+    ```bash
+    curl -X POST https://api.example.com/students/assistence \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "fk_estudiante": 55,
+        "fk_asignatura": 4,
+        "fk_sede": 3,
+        "fk_periodo": 2
+      }'
+    ```
+  </Step>
+
+  <Step title="Get attendance by subject and sede">
+    `POST /assistance/sede/asignatures` returns attendance records aggregated by subject for an entire sede, useful for generating attendance reports across all classes.
+
+    ```bash
+    curl -X POST https://api.example.com/assistance/sede/asignatures \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "fk_sede": 3,
+        "fk_asignatura": 4,
+        "fk_grado": 8,
+        "fk_periodo": 2
+      }'
+    ```
+  </Step>
+</Steps>
+
+<Note>
+  There is no endpoint to update or delete an attendance entry. If a record is submitted in error, contact the system administrator to correct it at the database level.
+</Note>

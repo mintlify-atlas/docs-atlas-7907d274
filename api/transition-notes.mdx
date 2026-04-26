@@ -1,0 +1,725 @@
+---
+title: "Transition grade notes: propósitos and DBAs API reference"
+description: "Manage propósitos, DBAs, and qualitative notes for grado transición (pre-school) students using the Academic Backend's transition-specific grading model."
+---
+
+Grado transición (pre-school, roughly age 5–6) follows a different assessment model from the regular numeric grading system. Instead of percentage-weighted note types, teachers evaluate students against **propósitos** (learning purposes) and **DBAs** (Derechos Básicos de Aprendizaje — basic learning rights defined by the Colombian Ministry of Education). Each propósito groups one or more DBAs, and teachers record qualitative or descriptive assessments against each DBA for each student. All endpoints require a valid `token` header.
+
+<Note>
+  The transition endpoints are completely separate from the standard notes endpoints. Do not mix `POST /notes` with the transition endpoints when working with grado transición subjects.
+</Note>
+
+---
+
+## Propósitos and DBAs
+
+### POST /purposes
+
+Registers a new propósito and its associated DBAs for a transition subject at an institution.
+
+#### Request body
+
+<ParamField body="descripcion_proposito" type="string" required>
+  Text description of the learning purpose.
+</ParamField>
+
+<ParamField body="id_asignatura" type="number" required>
+  Transition subject this propósito belongs to.
+</ParamField>
+
+<ParamField body="id_institucion" type="number" required>
+  Institution that owns this propósito.
+</ParamField>
+
+<ParamField body="dbas" type="object[]" required>
+  DBAs to register under this propósito.
+  <Expandable title="DBA item properties">
+    <ParamField body="descripcion_dba" type="string" required>
+      Text description of the DBA.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  `"propósitos registrados correctamente"` on success.
+</ResponseField>
+
+#### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/purposes \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{
+    "descripcion_proposito": "Explora el entorno natural y social",
+    "id_asignatura": 12,
+    "id_institucion": 1,
+    "dbas": [
+      { "descripcion_dba": "Describe características de seres vivos" },
+      { "descripcion_dba": "Identifica cambios en su entorno" }
+    ]
+  }'
+```
+
+```javascript JavaScript
+const res = await fetch('https://api.example.com/purposes', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'token': accessToken },
+  body: JSON.stringify({
+    descripcion_proposito: 'Explora el entorno natural y social',
+    id_asignatura: 12,
+    id_institucion: 1,
+    dbas: [
+      { descripcion_dba: 'Describe características de seres vivos' }
+    ]
+  })
+});
+```
+
+</CodeGroup>
+
+---
+
+### POST /purpose/institution
+
+Returns all propósitos registered for a given institution, optionally filtered by subject.
+
+#### Request body
+
+<ParamField body="id_institucion" type="number" required>
+  Institution to query.
+</ParamField>
+
+<ParamField body="id_asignatura" type="number">
+  Filter results by subject.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties">
+    <ResponseField name="propositos" type="object[]">
+      List of propósito records.
+      <Expandable title="propósito properties">
+        <ResponseField name="id_proposito" type="number">
+          Primary key of the propósito.
+        </ResponseField>
+        <ResponseField name="descripcion_proposito" type="string">
+          Description text.
+        </ResponseField>
+        <ResponseField name="id_asignatura" type="number">
+          Subject the propósito is linked to.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/purpose/institution \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{ "id_institucion": 1, "id_asignatura": 12 }'
+```
+
+---
+
+### POST /dba/purpose
+
+Returns all DBAs belonging to a specific propósito.
+
+#### Request body
+
+<ParamField body="id_proposito" type="number" required>
+  ID of the propósito whose DBAs you want to retrieve.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties">
+    <ResponseField name="dbas" type="object[]">
+      DBA records for the propósito.
+      <Expandable title="DBA properties">
+        <ResponseField name="id_dba" type="number">
+          Primary key of the DBA.
+        </ResponseField>
+        <ResponseField name="descripcion_dba" type="string">
+          Description of the DBA.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/dba/purpose \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{ "id_proposito": 5 }'
+```
+
+---
+
+### POST /purpose/dba/institution
+
+Returns all DBAs for a propósito scoped to a specific institution. Use this variant when you need the institution context to filter DBA availability.
+
+#### Request body
+
+<ParamField body="id_proposito" type="number" required>
+  ID of the propósito.
+</ParamField>
+
+<ParamField body="id_institucion" type="number" required>
+  Institution context.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` if no DBAs are found or an error occurs.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties">
+    <ResponseField name="dbas" type="object[]">
+      Filtered DBA records.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/purpose/dba/institution \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{ "id_proposito": 5, "id_institucion": 1 }'
+```
+
+---
+
+## Transition notes
+
+### POST /transition/note
+
+Registers a note (evaluation entry) for a transition subject in a specific grade, period, teacher, and propósito context. This creates the note template that student-level entries reference.
+
+#### Request body
+
+<ParamField body="id_asignatura" type="number" required>
+  Transition subject.
+</ParamField>
+
+<ParamField body="id_grado" type="number" required>
+  Grade group.
+</ParamField>
+
+<ParamField body="id_periodo" type="number" required>
+  Academic period.
+</ParamField>
+
+<ParamField body="id_docente" type="number" required>
+  Teacher creating the note.
+</ParamField>
+
+<ParamField body="id_proposito" type="number" required>
+  Propósito this note is associated with.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/transition/note \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{
+    "id_asignatura": 12,
+    "id_grado": 1,
+    "id_periodo": 2,
+    "id_docente": 15,
+    "id_proposito": 5
+  }'
+```
+
+---
+
+### POST /note/transition
+
+Returns the transition notes configured for a subject, useful for listing what propósitos and DBAs a teacher has set up for a given grade and period.
+
+#### Request body
+
+<ParamField body="id_asignatura" type="number" required>
+  Subject to query.
+</ParamField>
+
+<ParamField body="id_grado" type="number" required>
+  Grade group to query.
+</ParamField>
+
+<ParamField body="id_periodo" type="number" required>
+  Academic period to query.
+</ParamField>
+
+<ParamField body="id_docente" type="number" required>
+  Teacher context.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties">
+    <ResponseField name="notas" type="object[]">
+      Configured transition note entries including propósito and DBA linkage.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/note/transition \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{
+    "id_asignatura": 12,
+    "id_grado": 1,
+    "id_periodo": 2,
+    "id_docente": 15
+  }'
+```
+
+---
+
+### POST /notes/transition/student
+
+Records a qualitative or descriptive assessment for a transition student against a specific transition note entry.
+
+#### Request body
+
+<ParamField body="id_nota_transicion" type="number" required>
+  ID of the transition note template created by `POST /transition/note`.
+</ParamField>
+
+<ParamField body="id_estudiante" type="number" required>
+  Student receiving the assessment.
+</ParamField>
+
+<ParamField body="descripcion" type="string" required>
+  Descriptive assessment text for the student on this DBA or propósito.
+</ParamField>
+
+<ParamField body="id_periodo" type="number" required>
+  Academic period.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  `"Nota registrada correctamente"` on success.
+</ResponseField>
+
+#### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/notes/transition/student \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{
+    "id_nota_transicion": 8,
+    "id_estudiante": 101,
+    "descripcion": "Identifica con autonomía los colores primarios",
+    "id_periodo": 2
+  }'
+```
+
+```javascript JavaScript
+const res = await fetch('https://api.example.com/notes/transition/student', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'token': accessToken },
+  body: JSON.stringify({
+    id_nota_transicion: 8,
+    id_estudiante: 101,
+    descripcion: 'Identifica con autonomía los colores primarios',
+    id_periodo: 2
+  })
+});
+```
+
+</CodeGroup>
+
+---
+
+### POST /student/note/transition
+
+Returns the transition note records for a student, optionally filtered by subject and period.
+
+#### Request body
+
+<ParamField body="id_estudiante" type="number" required>
+  Student whose transition notes you want to retrieve.
+</ParamField>
+
+<ParamField body="id_asignatura" type="number">
+  Filter by subject.
+</ParamField>
+
+<ParamField body="id_periodo" type="number">
+  Filter by academic period.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success. Returns `OK` with a null `data` value if no notes are found yet.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties">
+    <ResponseField name="notas" type="object[]">
+      Student's transition note records.
+      <Expandable title="note properties">
+        <ResponseField name="descripcion" type="string">
+          Assessment text.
+        </ResponseField>
+        <ResponseField name="descripcion_proposito" type="string">
+          Propósito this note is associated with.
+        </ResponseField>
+        <ResponseField name="descripcion_dba" type="string">
+          DBA this note evaluates.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/student/note/transition \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{
+    "id_estudiante": 101,
+    "id_periodo": 2
+  }'
+```
+
+---
+
+### PATCH /note/transition/:idTranNote
+
+Updates an existing transition note template — for example, to change the propósito linkage.
+
+#### Path parameters
+
+<ParamField path="idTranNote" type="number" required>
+  ID of the transition note record to update.
+</ParamField>
+
+#### Request body
+
+<ParamField body="id_proposito" type="number">
+  Updated propósito association.
+</ParamField>
+
+<ParamField body="id_periodo" type="number">
+  Updated period association.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` if `idTranNote` is missing or the update fails.
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request PATCH \
+  --url https://api.example.com/note/transition/8 \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{ "id_proposito": 6 }'
+```
+
+---
+
+### POST /transition/notes/data
+
+Returns the created transition note templates for a given context. Use this to verify which note entries exist before assigning student assessments.
+
+#### Request body
+
+<ParamField body="id_asignatura" type="number" required>
+  Subject context.
+</ParamField>
+
+<ParamField body="id_grado" type="number" required>
+  Grade group context.
+</ParamField>
+
+<ParamField body="id_periodo" type="number" required>
+  Academic period context.
+</ParamField>
+
+<ParamField body="id_docente" type="number" required>
+  Teacher context.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties">
+    <ResponseField name="notas" type="object[]">
+      Transition note template records.
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/transition/notes/data \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{
+    "id_asignatura": 12,
+    "id_grado": 1,
+    "id_periodo": 2,
+    "id_docente": 15
+  }'
+```
+
+---
+
+### PATCH /docente/note/transition/:idTranNoteDoc
+
+Updates a teacher's own transition note entry (the docente-level note record, distinct from the student-level assessment).
+
+#### Path parameters
+
+<ParamField path="idTranNoteDoc" type="number" required>
+  ID of the teacher transition note record to update.
+</ParamField>
+
+#### Request body
+
+<ParamField body="descripcion" type="string">
+  Updated note description or observation.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` if `idTranNoteDoc` is missing or the update fails.
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request PATCH \
+  --url https://api.example.com/docente/note/transition/14 \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{ "descripcion": "Observación actualizada del docente" }'
+```
+
+---
+
+### PATCH /purpose/transition/:idPurpose
+
+Updates the description of an existing propósito record.
+
+#### Path parameters
+
+<ParamField path="idPurpose" type="number" required>
+  ID of the propósito to update.
+</ParamField>
+
+#### Request body
+
+<ParamField body="descripcion_proposito" type="string">
+  New description text for the propósito.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` if `idPurpose` is missing or the update fails.
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request PATCH \
+  --url https://api.example.com/purpose/transition/5 \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{ "descripcion_proposito": "Explora el entorno natural, cultural y social" }'
+```
+
+---
+
+### PATCH /DBA/transition/:idDBA
+
+Updates the description of an existing DBA record.
+
+#### Path parameters
+
+<ParamField path="idDBA" type="number" required>
+  ID of the DBA to update.
+</ParamField>
+
+#### Request body
+
+<ParamField body="descripcion_dba" type="string">
+  New description text for the DBA.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` if `idDBA` is missing or the update fails.
+</ResponseField>
+
+#### Example
+
+```bash cURL
+curl --request PATCH \
+  --url https://api.example.com/DBA/transition/9 \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{ "descripcion_dba": "Reconoce y nombra elementos de su entorno inmediato" }'
+```
+
+---
+
+### POST /docente/boletin
+
+Returns the transition report card data from the teacher's perspective for a student. This is the transition-specific variant of the boletin (report card) that includes propósito and DBA assessments rather than numeric grades. See also [`POST /students/boletin`](/api/report-cards) for the standard numeric boletin.
+
+#### Request body
+
+<ParamField body="id_estudiante" type="number" required>
+  Student whose transition boletin you want to retrieve.
+</ParamField>
+
+<ParamField body="id_periodo" type="number" required>
+  Academic period.
+</ParamField>
+
+<ParamField body="id_docente" type="number" required>
+  Teacher whose note records should be included.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties">
+    <ResponseField name="propositos" type="object[]">
+      Propósito-level assessment records for the student.
+      <Expandable title="propósito assessment properties">
+        <ResponseField name="descripcion_proposito" type="string">
+          Propósito description.
+        </ResponseField>
+        <ResponseField name="dbas" type="object[]">
+          DBA assessments under this propósito.
+          <Expandable title="DBA assessment properties">
+            <ResponseField name="descripcion_dba" type="string">
+              DBA description.
+            </ResponseField>
+            <ResponseField name="descripcion" type="string">
+              Teacher's qualitative assessment for this student on this DBA.
+            </ResponseField>
+          </Expandable>
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/docente/boletin \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{
+    "id_estudiante": 101,
+    "id_periodo": 2,
+    "id_docente": 15
+  }'
+```
+
+```javascript JavaScript
+const res = await fetch('https://api.example.com/docente/boletin', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'token': accessToken },
+  body: JSON.stringify({
+    id_estudiante: 101,
+    id_periodo: 2,
+    id_docente: 15
+  })
+});
+```
+
+</CodeGroup>

@@ -1,0 +1,163 @@
+---
+title: "Register and manage teachers in your school system"
+description: "Step-by-step guide to registering teachers, assigning subjects and grades, updating personal details, and exploring teacher-student relationships."
+---
+
+Teachers (docentes) in the Barranquilla Academic Backend are linked to a sede, a workday, one or more subjects (asignaturas), and the specific grades where they teach. A single atomic registration call creates the person record, the user account, the teacher profile, and all subject-grade associations in one transaction. All endpoints require a Bearer token.
+
+<Steps>
+  <Step title="Register a teacher">
+    `POST /teachers` creates the teacher together with their subject and grade assignments. The `asignature` array maps each subject to the grades it covers.
+
+    ```bash
+    curl -X POST https://api.example.com/teachers \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "first_name": "Luisa",
+        "second_name": "María",
+        "first_lastname": "Pérez",
+        "second_lastname": "García",
+        "identification": "1090345678",
+        "identificationtype": 1,
+        "telephone": "3154567890",
+        "email": "luisa.perez@colegio.edu.co",
+        "password": "Temp1234!",
+        "sede": 3,
+        "workday": 1,
+        "fecha_nacimiento": "1985-06-15",
+        "direccion": "Calle 50 # 22-10",
+        "director_curso": [
+          { "idgrade": 8 }
+        ],
+        "asignature": [
+          {
+            "idAsignature": 4,
+            "grades": [
+              { "idgrade": 7 },
+              { "idgrade": 8 }
+            ]
+          },
+          {
+            "idAsignature": 6,
+            "grades": [
+              { "idgrade": 7 }
+            ]
+          }
+        ]
+      }'
+    ```
+
+    The username is generated automatically as `first_name.first_lastname` + the last 3 digits of `identification` (e.g., `Luisa.Perez678`).
+  </Step>
+
+  <Step title="Retrieve teacher data">
+    `POST /teacher/data` returns the full profile of a teacher including their person record and assigned sede.
+
+    ```bash
+    curl -X POST https://api.example.com/teacher/data \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "fk_teacher": 12,
+        "fk_sede": 3
+      }'
+    ```
+  </Step>
+
+  <Step title="Update a teacher">
+    `PATCH /teacher/:teacherId/person/:personId` updates the teacher and their associated person record. Both IDs are required; include only the fields that need to change.
+
+    ```bash
+    curl -X PATCH https://api.example.com/teacher/12/person/45 \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "telephone": "3161234567",
+        "direccion": "Carrera 30 # 14-22"
+      }'
+    ```
+  </Step>
+
+  <Step title="Assign new subjects to an existing teacher">
+    `POST /teacher/new/asignature` adds subjects and their corresponding grades to a teacher who is already registered.
+
+    ```bash
+    curl -X POST https://api.example.com/teacher/new/asignature \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "fk_teacher": 12,
+        "fk_sede": 3,
+        "fk_workday": 1,
+        "asignature": [
+          {
+            "idAsignature": 9,
+            "grades": [
+              { "idgrade": 10 }
+            ]
+          }
+        ]
+      }'
+    ```
+  </Step>
+
+  <Step title="Assign a new sede to an existing teacher">
+    `POST /teacher/sede/new` registers a teacher in an additional sede without removing their current assignments.
+
+    ```bash
+    curl -X POST https://api.example.com/teacher/sede/new \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{
+        "fk_teacher": 12,
+        "fk_sede": 7,
+        "fk_jornada": 2
+      }'
+    ```
+  </Step>
+</Steps>
+
+## Query teacher assignments
+
+<CardGroup cols={2}>
+  <Card title="Teacher grades" icon="graduation-cap">
+    `POST /teacherS/grades` returns the grades assigned to a teacher in a given sede.
+
+    ```bash
+    curl -X POST https://api.example.com/teacherS/grades \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{ "fk_teacher": 12, "fk_sede": 3 }'
+    ```
+  </Card>
+  <Card title="Teacher subjects" icon="book">
+    `POST /teacher/subjects` returns the subjects a teacher covers in a given sede and workday.
+
+    ```bash
+    curl -X POST https://api.example.com/teacher/subjects \
+      -H "token: Bearer <token>" \
+      -H "Content-Type: application/json" \
+      -d '{ "fk_teacher": 12, "fk_sede": 3, "fk_jornada": 1 }'
+    ```
+  </Card>
+</CardGroup>
+
+## Teacher-student relationship
+
+`POST /teacher/students` returns the list of students associated with a specific teacher, filtered by sede and grade. This is useful for building classroom lists or gradebook views.
+
+```bash
+curl -X POST https://api.example.com/teacher/students \
+  -H "token: Bearer <token>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "fk_teacher": 12,
+    "fk_sede": 3,
+    "fk_grade": 8
+  }'
+```
+
+<Tip>
+  Use `POST /teacherS/grades` first to discover which grade IDs are valid for a given teacher before querying students.
+</Tip>

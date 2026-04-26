@@ -1,0 +1,162 @@
+---
+title: "User roles, JWT tokens, and menu-based access control"
+description: "Understand how roles determine menu visibility, how JWT tokens carry user identity, and how the token middleware protects API routes."
+---
+
+Every user in the Academic Backend has a single role (`id_rol`) that controls which parts of the application they can access. Roles drive two things: which API routes a user is permitted to call, and which menu items the front-end renders after login. The role system is enforced by a JWT middleware on every protected route.
+
+## How roles work
+
+Roles are stored in the `rol` table. Only roles with `estado = 'Activo'` are returned by the API. Each role has a numeric ID and a display name.
+
+Retrieve all active roles (requires authentication):
+
+```bash
+curl -X GET https://your-api-host/roles \
+  -H "token: Bearer <access-token>"
+```
+
+Response shape:
+
+```json
+{
+  "code": "OK",
+  "data": [
+    { "id_rol": 1, "nombre_rol": "Administrador" },
+    { "id_rol": 2, "nombre_rol": "Docente" },
+    { "id_rol": 3, "nombre_rol": "Estudiante" }
+  ]
+}
+```
+
+## JWT token structure
+
+When a user authenticates via `POST /auth/login`, the API returns two tokens and a set of user fields:
+
+```json
+{
+  "accessToken": "<jwt>",
+  "refreshToken": "<jwt>",
+  "id": 42,
+  "name": "María González",
+  "email": "maria@colegio.edu.co",
+  "rol": 2,
+  "name_rol": "Docente",
+  "id_sede": 5,
+  "id_institucion": 3,
+  "nombre_institucion": "Colegio Los Pinos",
+  "color_principal": "#1A3C8B",
+  "color_secundario": "#F5A623",
+  "link_logo": "https://nexusplataforma.com/storage/instituciones/900123456/900123456.png",
+  "id_docente": 18,
+  "id_estudiante": null,
+  "id_persona": 99,
+  "director": "Carlos Pérez"
+}
+```
+
+The `accessToken` expires after **2 hours** (configurable via `JWT_EXPIRES`). The `refreshToken` is valid for **7 days**. Both are signed with HS256.
+
+The access token payload wraps the user data under a `usuario` key:
+
+```json
+{
+  "usuario": {
+    "id": 42,
+    "name": "María González",
+    "email": "maria@colegio.edu.co",
+    "rol": 2,
+    "name_rol": "Docente"
+  }
+}
+```
+
+<Info>
+  The `color_principal`, `color_secundario`, and `link_logo` values are returned at login so the client can apply institution branding immediately, without a separate API call.
+</Info>
+
+## How the token middleware works
+
+All protected routes use the `verifyToken` middleware defined in `middlewares/Middleware1.js`. The middleware expects a `token` or `authorization` header with a Bearer token:
+
+```
+token: Bearer <access-token>
+```
+
+Middleware behavior:
+
+<Steps>
+  <Step title="Extract the token">
+    The middleware reads `req.headers.token` or `req.headers.authorization` and expects the value to start with `"Bearer "`. If the header is missing or malformed, it returns `401` with code `UN001`.
+  </Step>
+  <Step title="Verify the signature">
+    The token is verified using `JWT_SECRET` with the HS256 algorithm. An expired token returns code `UN002`. An invalid token returns code `UN003`.
+  </Step>
+  <Step title="Attach user data to the request">
+    On success, the decoded `usuario` object is attached to `req.user`. Route handlers access the authenticated user via `req.user` — the middleware does not modify `req.body`.
+  </Step>
+</Steps>
+
+| Code | HTTP status | Meaning |
+|---|---|---|
+| `UN001` | 401 | Token header missing or not in Bearer format |
+| `UN002` | 401 | Token has expired |
+| `UN003` | 401 | Token signature is invalid |
+
+<Warning>
+  The middleware reads from `req.headers.token` (lowercase). Some HTTP clients normalize header names to title-case; ensure your client sends the header as `token`, not `Token` or `Authorization` (unless using the standard Bearer format).
+</Warning>
+
+## Menu access by role
+
+After login, the front-end fetches the menu items the user is allowed to see by calling `POST /menus/:roleId`. This endpoint is protected and requires a valid token.
+
+```bash
+curl -X POST https://your-api-host/menus/2 \
+  -H "token: Bearer <access-token>"
+```
+
+Response shape:
+
+```json
+{
+  "code": "OK",
+  "data": [
+    { "option": "Gestión de notas", "link": "/notas", "icon": "book" },
+    { "option": "Asistencia", "link": "/asistencia", "icon": "calendar" }
+  ]
+}
+```
+
+Each item includes the menu label (`option`), the navigation path (`link`), and an icon identifier. The client renders only the items returned for the authenticated user's role.
+
+## Reference data endpoints
+
+These public endpoints return lookup values used during registration and form rendering. They do not require authentication:
+
+<CardGroup cols={2}>
+  <Card title="GET /identification-types" icon="id-card">
+    Returns all document types (cédula, tarjeta de identidad, pasaporte, etc.) used when registering teachers, students, and guardians.
+  </Card>
+  <Card title="GET /workdays" icon="clock">
+    Returns available jornadas (morning, afternoon, night, etc.) for assigning to sedes, teachers, and students.
+  </Card>
+  <Card title="GET /departaments" icon="map">
+    Returns the list of Colombian departments for address fields.
+  </Card>
+  <Card title="POST /municipalities/:departmentId" icon="map-pin">
+    Returns municipalities filtered by department ID.
+  </Card>
+</CardGroup>
+
+<AccordionGroup>
+  <Accordion title="Can a user have more than one role?">
+    No. Each user has a single `id_rol`. If a person needs access at multiple permission levels, they must be registered as separate user accounts with different roles.
+  </Accordion>
+  <Accordion title="How do I recover a forgotten password?">
+    Call `POST /recoverypassword` with the user's email. This endpoint does not require authentication. To update the password after recovery, call `PATCH /user/:personaId` with a valid token.
+  </Accordion>
+  <Accordion title="Where is the user's sede stored?">
+    The sede assignment is embedded in the login response (`id_sede`, `id_institucion`). These values should be stored by the client and included in request bodies where the API requires them — the token itself only carries `id`, `name`, `email`, `rol`, and `name_rol`.
+  </Accordion>
+</AccordionGroup>

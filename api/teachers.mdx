@@ -1,0 +1,585 @@
+---
+title: "Teachers API: registration and assignment management"
+description: "Register teachers with sedes, grades, and subjects; retrieve, update, and extend teacher assignments in the Barranquilla Academic Backend."
+---
+
+The Teachers API manages the full lifecycle of a teacher (docente) record in the system. A teacher has two distinct identifiers: `id_docente` for the teacher table record and `id_persona` for the underlying person record. All endpoints require a valid JWT passed in the `token` request header.
+
+<Note>
+  Every teacher registration atomically creates a `person`, a `user` account (role 7), a `teacher` record, and the associated `teacher_sede`, `asignature_teacher`, `teacher_grade`, and `teacher_history` rows inside a single database transaction.
+</Note>
+
+---
+
+## POST /teachers
+
+Register a new teacher with their sede, workday, subjects, and grades.
+
+### Request headers
+
+<ParamField header="token" type="string" required>
+  JWT bearer token issued at login.
+</ParamField>
+
+### Request body
+
+<ParamField body="first_name" type="string" required>
+  Teacher's first given name (`primero_nombre`).
+</ParamField>
+
+<ParamField body="second_name" type="string">
+  Teacher's second given name (`segundo_nombre`).
+</ParamField>
+
+<ParamField body="first_lastname" type="string" required>
+  Teacher's first surname (`primer_apellido`).
+</ParamField>
+
+<ParamField body="second_lastname" type="string">
+  Teacher's second surname (`segundo_apellido`).
+</ParamField>
+
+<ParamField body="telephone" type="string">
+  Contact phone number.
+</ParamField>
+
+<ParamField body="email" type="string" required>
+  Email address (`correo`).
+</ParamField>
+
+<ParamField body="identification" type="string" required>
+  National identification number. Also used as the default login password and to derive the username.
+</ParamField>
+
+<ParamField body="identificationtype" type="integer" required>
+  FK to `type_identification`. Use `GET /identification-types` to list valid values.
+</ParamField>
+
+<ParamField body="sede" type="integer" required>
+  FK to the primary `sede` where the teacher is assigned.
+</ParamField>
+
+<ParamField body="workday" type="integer" required>
+  FK to `workday` (jornada). Use `GET /workdays` to list valid values.
+</ParamField>
+
+<ParamField body="fecha_nacimiento" type="string" required>
+  Date of birth in `YYYY-MM-DD` format.
+</ParamField>
+
+<ParamField body="direccion" type="string">
+  Home address.
+</ParamField>
+
+<ParamField body="password" type="string" required>
+  Initial hashed password for the teacher's user account.
+</ParamField>
+
+<ParamField body="director_curso" type="array">
+  Optional list of grades where the teacher acts as course director.
+  <Expandable title="director_curso item">
+    <ParamField body="idgrade" type="integer" required>
+      FK to `grade`.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="asignature" type="array" required>
+  List of subjects assigned to the teacher, each with their associated grades.
+  <Expandable title="asignature item">
+    <ParamField body="idAsignature" type="integer" required>
+      FK to `asignature`.
+    </ParamField>
+    <ParamField body="grades" type="array" required>
+      Grades where this subject will be taught.
+      <Expandable title="grades item">
+        <ParamField body="idgrade" type="integer" required>
+          FK to `grade`. A matching `grade_asignature` row must already exist.
+        </ParamField>
+      </Expandable>
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Response
+
+<ResponseField name="status" type="integer">
+  HTTP-equivalent status code (`200`).
+</ResponseField>
+
+<ResponseField name="code" type="string">
+  `"OK"` on success, `"ERROR"` on failure.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  Human-readable result message, e.g. `"Docente registrado correctamente"`.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  Empty object on success; error details on failure.
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.example.com/teachers \
+  -H "token: <your_jwt>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "first_name": "Carlos",
+    "second_name": "Andrés",
+    "first_lastname": "Perez",
+    "second_lastname": "Gomez",
+    "telephone": "3001234567",
+    "email": "carlos.perez@colegio.edu.co",
+    "identification": "1090123456",
+    "identificationtype": 1,
+    "sede": 3,
+    "workday": 1,
+    "fecha_nacimiento": "1985-06-15",
+    "direccion": "Calle 50 #20-10",
+    "password": "hashed_password_here",
+    "director_curso": [{ "idgrade": 12 }],
+    "asignature": [
+      {
+        "idAsignature": 5,
+        "grades": [{ "idgrade": 12 }, { "idgrade": 13 }]
+      }
+    ]
+  }'
+```
+</CodeGroup>
+
+---
+
+## POST /teacher/data
+
+Retrieve full profile data for a teacher at a specific sede, including personal details, sede, grades, subjects, and course-director status.
+
+### Request headers
+
+<ParamField header="token" type="string" required>
+  JWT bearer token issued at login.
+</ParamField>
+
+### Request body
+
+<ParamField body="id_docente" type="integer" required>
+  The teacher's own identifier (`id_docente`), distinct from `id_persona`.
+</ParamField>
+
+<ParamField body="fk_sede" type="integer" required>
+  Sede to scope the query to (filters `teacher_sede` and `grade_asignature_teacher`).
+</ParamField>
+
+### Response
+
+<ResponseField name="data" type="array">
+  Array of rows — one per grade/group the teacher covers at the sede.
+  <Expandable title="data item">
+    <ResponseField name="id_persona" type="integer">Person record ID.</ResponseField>
+    <ResponseField name="primero_nombre" type="string">First name.</ResponseField>
+    <ResponseField name="segundo_nombre" type="string">Second name.</ResponseField>
+    <ResponseField name="primer_apellido" type="string">First surname.</ResponseField>
+    <ResponseField name="segundo_apellido" type="string">Second surname.</ResponseField>
+    <ResponseField name="telefono" type="string">Phone number.</ResponseField>
+    <ResponseField name="numero_identificacion" type="string">National ID.</ResponseField>
+    <ResponseField name="correo" type="string">Email address.</ResponseField>
+    <ResponseField name="id_docente" type="integer">Teacher record ID.</ResponseField>
+    <ResponseField name="fecha_nacimiento" type="string">Date of birth.</ResponseField>
+    <ResponseField name="direccion" type="string">Home address.</ResponseField>
+    <ResponseField name="estado" type="string">Teacher status (`Activo` / `Inactivo`).</ResponseField>
+    <ResponseField name="id_sede" type="integer">Sede ID.</ResponseField>
+    <ResponseField name="nombre_sede" type="string">Sede name.</ResponseField>
+    <ResponseField name="id_grado" type="integer">Grade ID.</ResponseField>
+    <ResponseField name="nombre_grado" type="string">Grade name.</ResponseField>
+    <ResponseField name="grupo" type="string">Group letter.</ResponseField>
+    <ResponseField name="grado_grupo" type="string">Concatenated grade and group.</ResponseField>
+    <ResponseField name="nombre_jornada" type="string">Workday name.</ResponseField>
+    <ResponseField name="asignaturas" type="string">Comma-separated list of active subject names.</ResponseField>
+    <ResponseField name="ids_asignaturas" type="string">Comma-separated list of active subject IDs.</ResponseField>
+    <ResponseField name="ids_grade_asignature_teacher" type="string">Comma-separated `grade_asignature_teacher` IDs (used for updates).</ResponseField>
+    <ResponseField name="nombre_grado_director" type="string">Grades where the teacher is course director (current year).</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.example.com/teacher/data \
+  -H "token: <your_jwt>" \
+  -H "Content-Type: application/json" \
+  -d '{ "id_docente": 42, "fk_sede": 3 }'
+```
+</CodeGroup>
+
+---
+
+## PATCH /teacher/:teacherId/person/:personId
+
+Update a teacher's personal information, subject statuses, and grade-assignment statuses.
+
+<Note>
+  Both `asignatures` and `grades` arrays are required. The update is transactional — all three tables (`person`, `teacher`, `asignature_teacher`, `grade_asignature_teacher`) are updated atomically.
+</Note>
+
+### Request headers
+
+<ParamField header="token" type="string" required>
+  JWT bearer token issued at login.
+</ParamField>
+
+### Path parameters
+
+<ParamField path="teacherId" type="integer" required>
+  `id_docente` of the teacher to update.
+</ParamField>
+
+<ParamField path="personId" type="integer" required>
+  `id_persona` of the underlying person record.
+</ParamField>
+
+### Request body
+
+All body fields are optional individually, but at least one `person` field and one `teacher` field must be provided.
+
+<ParamField body="first_name" type="string">Updated first name.</ParamField>
+<ParamField body="second_name" type="string">Updated second name.</ParamField>
+<ParamField body="first_lastname" type="string">Updated first surname.</ParamField>
+<ParamField body="second_lastname" type="string">Updated second surname.</ParamField>
+<ParamField body="phone" type="string">Updated phone number.</ParamField>
+<ParamField body="email" type="string">Updated email address.</ParamField>
+<ParamField body="identification_number" type="string">Updated national ID.</ParamField>
+<ParamField body="id_sede" type="integer">Updated sede FK (applied to both `person` and `teacher`).</ParamField>
+<ParamField body="birth_date" type="string">Updated date of birth (`YYYY-MM-DD`).</ParamField>
+<ParamField body="workday" type="integer">Updated workday FK.</ParamField>
+<ParamField body="address" type="string">Updated home address.</ParamField>
+<ParamField body="status" type="string">Updated teacher status (`Activo` / `Inactivo`).</ParamField>
+
+<ParamField body="asignatures" type="array" required>
+  Subject status updates.
+  <Expandable title="asignatures item">
+    <ParamField body="fk_asignatura" type="integer" required>Subject FK.</ParamField>
+    <ParamField body="status" type="string" required>New status (`Activo` / `Inactivo`).</ParamField>
+  </Expandable>
+</ParamField>
+
+<ParamField body="grades" type="array" required>
+  Grade-assignment status updates. Use the `ids_grade_asignature_teacher` values from `POST /teacher/data`.
+  <Expandable title="grades item">
+    <ParamField body="id_grade_asignature_teacher" type="integer" required>
+      Row ID from `grade_asignature_teacher`.
+    </ParamField>
+    <ParamField body="status" type="string" required>New status (`Activo` / `Inactivo`).</ParamField>
+  </Expandable>
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">`"OK"` or `"ERROR"`.</ResponseField>
+<ResponseField name="message" type="string">Result message.</ResponseField>
+<ResponseField name="data.teacherId" type="integer">The updated teacher's `id_docente`.</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X PATCH https://api.example.com/teacher/42/person/88 \
+  -H "token: <your_jwt>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "phone": "3009876543",
+    "address": "Carrera 30 #45-12",
+    "asignatures": [
+      { "fk_asignatura": 5, "status": "Activo" }
+    ],
+    "grades": [
+      { "id_grade_asignature_teacher": 201, "status": "Activo" }
+    ]
+  }'
+```
+</CodeGroup>
+
+---
+
+## POST /teacher/sedes
+
+Retrieve the list of active sedes where a teacher is currently assigned.
+
+### Request headers
+
+<ParamField header="token" type="string" required>
+  JWT bearer token issued at login.
+</ParamField>
+
+### Request body
+
+<ParamField body="idTeacher" type="integer" required>
+  `id_docente` of the teacher.
+</ParamField>
+
+### Response
+
+<ResponseField name="data" type="array">
+  <Expandable title="data item">
+    <ResponseField name="id_sede" type="integer">Sede ID.</ResponseField>
+    <ResponseField name="nombre_sede" type="string">Sede name.</ResponseField>
+    <ResponseField name="fk_institucion" type="integer">Institution FK.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.example.com/teacher/sedes \
+  -H "token: <your_jwt>" \
+  -H "Content-Type: application/json" \
+  -d '{ "idTeacher": 42 }'
+```
+</CodeGroup>
+
+---
+
+## POST /teacher/subjects
+
+Retrieve the subjects assigned to a teacher for a specific grade (filtered by the grade's workday).
+
+### Request headers
+
+<ParamField header="token" type="string" required>
+  JWT bearer token issued at login.
+</ParamField>
+
+### Request body
+
+<ParamField body="idGrade" type="integer" required>
+  FK to `grade`. Filters `grade_asignature` to this grade.
+</ParamField>
+
+<ParamField body="idTeacher" type="integer" required>
+  `id_docente` of the teacher.
+</ParamField>
+
+### Response
+
+<ResponseField name="data" type="array">
+  <Expandable title="data item">
+    <ResponseField name="id_asignatura" type="integer">Subject ID.</ResponseField>
+    <ResponseField name="nombre_asignatura" type="string">Subject name.</ResponseField>
+    <ResponseField name="id_jornada" type="integer">Workday ID.</ResponseField>
+    <ResponseField name="nombre_jornada" type="string">Workday name.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.example.com/teacher/subjects \
+  -H "token: <your_jwt>" \
+  -H "Content-Type: application/json" \
+  -d '{ "idGrade": 12, "idTeacher": 42 }'
+```
+</CodeGroup>
+
+---
+
+## POST /teacherS/grades
+
+Retrieve the active grades assigned to a teacher at a specific sede.
+
+### Request headers
+
+<ParamField header="token" type="string" required>
+  JWT bearer token issued at login.
+</ParamField>
+
+### Request body
+
+<ParamField body="idTeacher" type="integer" required>
+  `id_docente` of the teacher.
+</ParamField>
+
+<ParamField body="idSede" type="integer" required>
+  Sede FK to scope the grade query.
+</ParamField>
+
+### Response
+
+<ResponseField name="data" type="array">
+  <Expandable title="data item">
+    <ResponseField name="id_grade" type="integer">Grade ID.</ResponseField>
+    <ResponseField name="id_teacher" type="integer">Teacher ID.</ResponseField>
+    <ResponseField name="grado" type="string">Concatenated grade name and group (e.g. `"Quinto A"`).</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.example.com/teacherS/grades \
+  -H "token: <your_jwt>" \
+  -H "Content-Type: application/json" \
+  -d '{ "idTeacher": 42, "idSede": 3 }'
+```
+</CodeGroup>
+
+---
+
+## POST /teacher/students
+
+Retrieve all active students across all grades assigned to a teacher.
+
+### Request headers
+
+<ParamField header="token" type="string" required>
+  JWT bearer token issued at login.
+</ParamField>
+
+### Request body
+
+<ParamField body="idTeacher" type="integer" required>
+  `id_docente` of the teacher.
+</ParamField>
+
+### Response
+
+<ResponseField name="data" type="array">
+  <Expandable title="data item">
+    <ResponseField name="id_estudiante" type="integer">Student ID.</ResponseField>
+    <ResponseField name="fk_id_persona" type="integer">Person record FK.</ResponseField>
+    <ResponseField name="genero" type="string">Gender.</ResponseField>
+    <ResponseField name="nombre_jornada" type="string">Workday name.</ResponseField>
+    <ResponseField name="nombre_grado" type="string">Grade name.</ResponseField>
+    <ResponseField name="grupo" type="string">Group letter.</ResponseField>
+    <ResponseField name="nombre_sede" type="string">Sede name.</ResponseField>
+    <ResponseField name="status_beca" type="string">Scholarship status name.</ResponseField>
+  </Expandable>
+</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.example.com/teacher/students \
+  -H "token: <your_jwt>" \
+  -H "Content-Type: application/json" \
+  -d '{ "idTeacher": 42 }'
+```
+</CodeGroup>
+
+---
+
+## POST /teacher/new/asignature
+
+Assign one or more new subjects (with their grades) to an existing teacher. Follows the same multi-table insertion pattern as the initial registration.
+
+### Request headers
+
+<ParamField header="token" type="string" required>
+  JWT bearer token issued at login.
+</ParamField>
+
+### Request body
+
+<ParamField body="fk_teacher" type="integer" required>
+  `id_docente` of the teacher.
+</ParamField>
+
+<ParamField body="id_sede_new_asignature" type="integer" required>
+  Sede FK for the new assignment records.
+</ParamField>
+
+<ParamField body="workday_new" type="integer" required>
+  Workday FK for the new assignment records.
+</ParamField>
+
+<ParamField body="asignature_new" type="array" required>
+  New subjects to assign.
+  <Expandable title="asignature_new item">
+    <ParamField body="idAsignature_new" type="integer" required>
+      Subject FK. A `grade_asignature` row linking this subject to each grade must exist.
+    </ParamField>
+    <ParamField body="grades_new" type="array" required>
+      <Expandable title="grades_new item">
+        <ParamField body="idgrade_new" type="integer" required>Grade FK.</ParamField>
+      </Expandable>
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">`"OK"` or `"ERROR"`.</ResponseField>
+<ResponseField name="message" type="string">Result message.</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.example.com/teacher/new/asignature \
+  -H "token: <your_jwt>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "fk_teacher": 42,
+    "id_sede_new_asignature": 3,
+    "workday_new": 1,
+    "asignature_new": [
+      {
+        "idAsignature_new": 8,
+        "grades_new": [{ "idgrade_new": 14 }]
+      }
+    ]
+  }'
+```
+</CodeGroup>
+
+---
+
+## POST /teacher/sede/new
+
+Assign a teacher to an additional sede, together with the subjects and grades they will cover there.
+
+### Request headers
+
+<ParamField header="token" type="string" required>
+  JWT bearer token issued at login.
+</ParamField>
+
+### Request body
+
+<ParamField body="fk_teacher" type="integer" required>
+  `id_docente` of the teacher.
+</ParamField>
+
+<ParamField body="id_new_sede" type="integer" required>
+  FK of the new sede to add.
+</ParamField>
+
+<ParamField body="workday_new_sede" type="integer" required>
+  Workday FK for the new sede assignment.
+</ParamField>
+
+<ParamField body="asignature_new_sede" type="array" required>
+  Subjects (and grades) to assign at the new sede. Same shape as `asignature_new` in `POST /teacher/new/asignature`.
+  <Expandable title="asignature_new_sede item">
+    <ParamField body="idAsignature_new" type="integer" required>Subject FK.</ParamField>
+    <ParamField body="grades_new" type="array" required>
+      <Expandable title="grades_new item">
+        <ParamField body="idgrade_new" type="integer" required>Grade FK.</ParamField>
+      </Expandable>
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+### Response
+
+<ResponseField name="code" type="string">`"OK"` or `"ERROR"`.</ResponseField>
+<ResponseField name="message" type="string">Result message.</ResponseField>
+
+<CodeGroup>
+```bash cURL
+curl -X POST https://api.example.com/teacher/sede/new \
+  -H "token: <your_jwt>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "fk_teacher": 42,
+    "id_new_sede": 7,
+    "workday_new_sede": 2,
+    "asignature_new_sede": [
+      {
+        "idAsignature_new": 5,
+        "grades_new": [{ "idgrade_new": 20 }]
+      }
+    ]
+  }'
+```
+</CodeGroup>

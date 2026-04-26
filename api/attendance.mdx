@@ -1,0 +1,369 @@
+---
+title: "Attendance tracking: record and query student presence"
+description: "Register and query student attendance records by subject, sede, and date range using the Barranquilla Academic Backend attendance tracking endpoints."
+---
+
+The attendance endpoints let teachers record whether each student was present, absent, or excused for a class session, and let administrators and teachers retrieve attendance history filtered by student, subject, or sede. Attendance is tracked at the subject level — each record links a student to a specific asignatura and session. All endpoints require a valid `token` header.
+
+<Info>
+  Use `POST /assistance/values` before building the attendance entry form. It returns the available attendance status options (present, absent, excused, etc.) that your request body must reference.
+</Info>
+
+---
+
+## POST /assistance/student
+
+Records the attendance status of one or more students for a class session. Each item in the request specifies the student, subject, date, and attendance value.
+
+#### Request body
+
+<ParamField body="id_asignatura" type="number" required>
+  Subject for which attendance is being recorded.
+</ParamField>
+
+<ParamField body="id_grado" type="number" required>
+  Grade group of the session.
+</ParamField>
+
+<ParamField body="fecha" type="string" required>
+  Session date in `YYYY-MM-DD` format.
+</ParamField>
+
+<ParamField body="asistencias" type="object[]" required>
+  Attendance entries for each student in the session.
+  <Expandable title="attendance item properties">
+    <ParamField body="id_estudiante" type="number" required>
+      Student ID.
+    </ParamField>
+    <ParamField body="id_valor_asistencia" type="number" required>
+      Attendance value ID. Retrieve valid values with `POST /assistance/values`.
+    </ParamField>
+  </Expandable>
+</ParamField>
+
+#### Response
+
+<ResponseField name="status" type="number">
+  Always `200`.
+</ResponseField>
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="message" type="string">
+  `"Asistencia registrada correctamente"` on success.
+</ResponseField>
+
+#### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/assistance/student \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{
+    "id_asignatura": 7,
+    "id_grado": 3,
+    "fecha": "2025-03-10",
+    "asistencias": [
+      { "id_estudiante": 101, "id_valor_asistencia": 1 },
+      { "id_estudiante": 102, "id_valor_asistencia": 2 },
+      { "id_estudiante": 103, "id_valor_asistencia": 3 }
+    ]
+  }'
+```
+
+```javascript JavaScript
+const res = await fetch('https://api.example.com/assistance/student', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'token': accessToken },
+  body: JSON.stringify({
+    id_asignatura: 7,
+    id_grado: 3,
+    fecha: '2025-03-10',
+    asistencias: [
+      { id_estudiante: 101, id_valor_asistencia: 1 },
+      { id_estudiante: 102, id_valor_asistencia: 2 }
+    ]
+  })
+});
+```
+
+</CodeGroup>
+
+```json Success response
+{
+  "status": 200,
+  "code": "OK",
+  "message": "Asistencia registrada correctamente",
+  "data": {}
+}
+```
+
+---
+
+## POST /assistance/values
+
+Returns the catalogue of attendance value options available for the given institutional context. Query this endpoint to populate the status picker in the attendance entry UI.
+
+Typical values include:
+
+| Value name | Meaning |
+|---|---|
+| Presente | Student attended the session. |
+| Ausente | Student was absent without justification. |
+| Excusa | Student was absent with a valid excuse. |
+| Tardanza | Student arrived late. |
+
+#### Request body
+
+<ParamField body="id_institucion" type="number" required>
+  Institution whose attendance values you want to retrieve.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties">
+    <ResponseField name="valores" type="object[]">
+      List of attendance value options.
+      <Expandable title="value properties">
+        <ResponseField name="id_valor_asistencia" type="number">
+          Primary key. Pass this in `POST /assistance/student` as `id_valor_asistencia`.
+        </ResponseField>
+        <ResponseField name="nombre_valor" type="string">
+          Human-readable label for the attendance status.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/assistance/values \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{ "id_institucion": 1 }'
+```
+
+```javascript JavaScript
+const res = await fetch('https://api.example.com/assistance/values', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'token': accessToken },
+  body: JSON.stringify({ id_institucion: 1 })
+});
+const { data } = await res.json();
+// data.valores contains the selectable attendance statuses
+```
+
+</CodeGroup>
+
+```json Success response
+{
+  "status": 200,
+  "code": "OK",
+  "message": "Valores de asistencia consultados correctamente",
+  "data": {
+    "valores": [
+      { "id_valor_asistencia": 1, "nombre_valor": "Presente" },
+      { "id_valor_asistencia": 2, "nombre_valor": "Ausente" },
+      { "id_valor_asistencia": 3, "nombre_valor": "Excusa" }
+    ]
+  }
+}
+```
+
+---
+
+## POST /students/assistence
+
+Returns the attendance history for a specific student, optionally filtered by subject and date range. Use this to display an attendance summary or calculate the absence rate for a report card.
+
+#### Request body
+
+<ParamField body="id_estudiante" type="number" required>
+  Student whose attendance history you want to retrieve.
+</ParamField>
+
+<ParamField body="id_asignatura" type="number">
+  Filter results to a specific subject.
+</ParamField>
+
+<ParamField body="id_periodo" type="number">
+  Filter results to a specific academic period.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties">
+    <ResponseField name="asistencias" type="object[]">
+      Attendance records for the student.
+      <Expandable title="attendance record properties">
+        <ResponseField name="fecha" type="string">
+          Session date (`YYYY-MM-DD`).
+        </ResponseField>
+        <ResponseField name="nombre_asignatura" type="string">
+          Name of the subject.
+        </ResponseField>
+        <ResponseField name="nombre_valor" type="string">
+          Attendance status label (e.g. `"Presente"`, `"Ausente"`).
+        </ResponseField>
+        <ResponseField name="id_valor_asistencia" type="number">
+          Numeric ID of the attendance status.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/students/assistence \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{
+    "id_estudiante": 101,
+    "id_periodo": 1
+  }'
+```
+
+```javascript JavaScript
+const res = await fetch('https://api.example.com/students/assistence', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'token': accessToken },
+  body: JSON.stringify({ id_estudiante: 101, id_periodo: 1 })
+});
+```
+
+</CodeGroup>
+
+```json Success response
+{
+  "status": 200,
+  "code": "OK",
+  "message": "",
+  "data": {
+    "asistencias": [
+      {
+        "fecha": "2025-03-10",
+        "nombre_asignatura": "Matemáticas",
+        "nombre_valor": "Presente",
+        "id_valor_asistencia": 1
+      },
+      {
+        "fecha": "2025-03-12",
+        "nombre_asignatura": "Matemáticas",
+        "nombre_valor": "Ausente",
+        "id_valor_asistencia": 2
+      }
+    ]
+  }
+}
+```
+
+---
+
+## POST /assistance/sede/asignatures
+
+Returns attendance records grouped by subject for a sede, useful for administrative dashboards that need a cross-student view of absences per subject session.
+
+#### Request body
+
+<ParamField body="id_sede" type="number" required>
+  Sede whose attendance data you want to query.
+</ParamField>
+
+<ParamField body="id_asignatura" type="number" required>
+  Subject to filter by.
+</ParamField>
+
+<ParamField body="id_grado" type="number" required>
+  Grade group to filter by.
+</ParamField>
+
+<ParamField body="fecha" type="string">
+  Optional date filter in `YYYY-MM-DD` format.
+</ParamField>
+
+#### Response
+
+<ResponseField name="code" type="string">
+  `OK` on success, `ERROR` on failure.
+</ResponseField>
+
+<ResponseField name="data" type="object">
+  <Expandable title="properties">
+    <ResponseField name="asistencias" type="object[]">
+      Attendance entries for the subject at the sede.
+      <Expandable title="attendance entry properties">
+        <ResponseField name="id_estudiante" type="number">
+          Student ID.
+        </ResponseField>
+        <ResponseField name="nombre_estudiante" type="string">
+          Full name of the student.
+        </ResponseField>
+        <ResponseField name="fecha" type="string">
+          Session date.
+        </ResponseField>
+        <ResponseField name="nombre_valor" type="string">
+          Attendance status for this session.
+        </ResponseField>
+      </Expandable>
+    </ResponseField>
+  </Expandable>
+</ResponseField>
+
+#### Example
+
+<CodeGroup>
+
+```bash cURL
+curl --request POST \
+  --url https://api.example.com/assistance/sede/asignatures \
+  --header 'Content-Type: application/json' \
+  --header 'token: <accessToken>' \
+  --data '{
+    "id_sede": 2,
+    "id_asignatura": 7,
+    "id_grado": 3
+  }'
+```
+
+```javascript JavaScript
+const res = await fetch('https://api.example.com/assistance/sede/asignatures', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json', 'token': accessToken },
+  body: JSON.stringify({
+    id_sede: 2,
+    id_asignatura: 7,
+    id_grado: 3
+  })
+});
+```
+
+</CodeGroup>
+
+<Warning>
+  This endpoint returns potentially large result sets when queried without a `fecha` filter on active sedes with many students. Apply a date filter to limit response size in production.
+</Warning>
